@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
 import {Gift,Snowflake,Users,LockKeyhole,Sparkles,Copy,LogOut,RotateCcw,CheckCircle2,Eye,EyeOff} from 'lucide-react';
@@ -12,6 +12,7 @@ const getPid=()=>{let v=localStorage.getItem(localIdKey);if(!v){v=crypto.randomU
 
 function App(){
  const [pid]=useState(getPid),[name,setName]=useState(''),[submittedGift,setSubmittedGift]=useState('');
+ const loadingRef=useRef(false);
  const [participant,setParticipant]=useState(null),[participants,setParticipants]=useState([]),[count,setCount]=useState(25),[total,setTotal]=useState(0);
  const [drawCompleted,setDrawCompleted]=useState(false),[myVotes,setMyVotes]=useState([]);
  const [adminOpen,setAdminOpen]=useState(false),[password,setPassword]=useState(''),[adminOk,setAdminOk]=useState(false);
@@ -23,6 +24,8 @@ function App(){
 
  async function load(){
   if(!supabase){setConfigured(false);return}
+  if(loadingRef.current)return;
+  loadingRef.current=true;
   const {data:event,error}=await supabase.rpc('public_event');
   if(error){setNotice('雲端資料庫尚未完成更新，請先執行新版 SQL migration。');return}
   setConfigured(true);const limit=Number(event?.participant_limit||25);
@@ -38,6 +41,7 @@ function App(){
   }else{
    setParticipants([]);
   }
+  loadingRef.current=false;
  }
  useEffect(()=>{load();if(!supabase)return;const poll=setInterval(()=>{if(document.visibilityState==='visible')load()},15000);return()=>clearInterval(poll)},[]);
  useEffect(()=>{if(!votesPublishedAt||!supabase)return;let finished=false;const tick=async()=>{const elapsed=(Date.now()-new Date(votesPublishedAt).getTime())/1000;const left=Math.max(0,10-Math.floor(elapsed));setCountdown(left);if(left===0&&!finished){finished=true;const {data,error}=await supabase.rpc('public_top_three');if(!error)setPublishedTopThree(data||[]);else setNotice('公布結果讀取失敗：'+error.message)}};tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer)},[votesPublishedAt]);
