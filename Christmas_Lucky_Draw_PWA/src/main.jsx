@@ -39,8 +39,8 @@ function App(){
    setParticipants([]);
   }
  }
- useEffect(()=>{load();if(!supabase)return;const poll=setInterval(load,1000);return()=>clearInterval(poll)},[]);
- useEffect(()=>{if(!votesPublishedAt||!supabase)return;let finished=false;const tick=async()=>{const elapsed=(Date.now()-new Date(votesPublishedAt).getTime())/1000;const left=Math.max(0,10-Math.floor(elapsed));setCountdown(left);if(left===0&&!finished){finished=true;const {data,error}=await supabase.rpc('public_top_three');if(!error)setPublishedTopThree(data||[]);else setNotice('公布結果讀取失敗：'+error.message)}};tick();const timer=setInterval(tick,200);return()=>clearInterval(timer)},[votesPublishedAt]);
+ useEffect(()=>{load();if(!supabase)return;const poll=setInterval(()=>{if(document.visibilityState==='visible')load()},15000);return()=>clearInterval(poll)},[]);
+ useEffect(()=>{if(!votesPublishedAt||!supabase)return;let finished=false;const tick=async()=>{const elapsed=(Date.now()-new Date(votesPublishedAt).getTime())/1000;const left=Math.max(0,10-Math.floor(elapsed));setCountdown(left);if(left===0&&!finished){finished=true;const {data,error}=await supabase.rpc('public_top_three');if(!error)setPublishedTopThree(data||[]);else setNotice('公布結果讀取失敗：'+error.message)}};tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer)},[votesPublishedAt]);
 
  async function draw(e){
   e.preventDefault();
