@@ -457,6 +457,18 @@ begin
  return true;
 end $;
 
+
+create or replace function public.admin_open_voting(p_password text)
+returns boolean language plpgsql security definer set search_path=public,extensions as $
+begin
+ if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+ if (select draw_phase from public.event_settings where id=true)<>'drawn'
+  or exists(select 1 from public.draw_assignments where drawn_by is null)
+ then raise exception '必須等 14 人全部完成抽籤後才能開放投票'; end if;
+ update public.event_settings set draw_phase='voting',draw_completed=true where id=true;
+ return true;
+end $;
+
 revoke all on function public.register_gift(text,uuid,text,text) from public;
 revoke all on function public.admin_start_game(text) from public;
 revoke all on function public.submit_game_click(uuid) from public;
@@ -472,12 +484,12 @@ revoke all on function public.admin_reset_test_mode(text) from public;
 revoke all on function public.admin_test_snapshot(text) from public;
 revoke all on function public.admin_test_start(text) from public;
 revoke all on function public.admin_test_finish_game(text) from public;
-revoke all on function public.admin_test_draw_all(text) from public;\nrevoke all on function public.admin_test_set_clicks(text,jsonb) from public;\nrevoke all on function public.admin_test_set_ranking(text,uuid[]) from public;
+revoke all on function public.admin_test_draw_all(text) from public;\nrevoke all on function public.admin_open_voting(text) from public;\nrevoke all on function public.admin_test_set_clicks(text,jsonb) from public;\nrevoke all on function public.admin_test_set_ranking(text,uuid[]) from public;
 grant execute on function public.register_gift(text,uuid,text,text),public.admin_start_game(text),
  public.submit_game_click(uuid),public.admin_close_game(text),public.admin_set_couples(text,jsonb),
  public.admin_ranking(text,uuid[]),public.draw_next(uuid),public.my_draw_status(uuid),
  public.admin_draw_overview(text),public.admin_reset_test_mode(text),public.admin_test_snapshot(text),
- public.admin_test_start(text),public.admin_test_finish_game(text),public.admin_test_draw_all(text),\n public.admin_test_set_clicks(text,jsonb),public.admin_test_set_ranking(text,uuid[])
+ public.admin_test_start(text),public.admin_test_finish_game(text),public.admin_test_draw_all(text),\n public.admin_test_set_clicks(text,jsonb),public.admin_test_set_ranking(text,uuid[]),public.admin_open_voting(text)
  to anon,authenticated;
 
 commit;
