@@ -194,6 +194,7 @@ begin
   v_a:=(v_pair->>0)::uuid; v_b:=(v_pair->>1)::uuid;
   if v_a=v_b then raise exception '不可將同一人配成一對'; end if;
   if not exists(select 1 from public.participants where id=v_a) or not exists(select 1 from public.participants where id=v_b) then raise exception '情侶配對包含無效參加者'; end if;
+  if exists(select 1 from public.draw_couples where participant_a in (v_a,v_b) or participant_b in (v_a,v_b)) then raise exception '每位參加者最多只能屬於一對情侶'; end if;
   insert into public.draw_couples(participant_a,participant_b) values(v_a,v_b);
  end loop;
  return true;
