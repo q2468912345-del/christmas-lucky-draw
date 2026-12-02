@@ -469,6 +469,33 @@ begin
  return true;
 end $;
 
+
+-- Keep legacy admin controls from bypassing the new phase gates.
+create or replace function public.admin_complete_draw(p_password text)
+returns json language plpgsql security definer set search_path=public,extensions as $
+begin
+ if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+ if (select draw_phase from public.event_settings where id=true)<>'drawn'
+  or exists(select 1 from public.draw_assignments where drawn_by is null) then
+  raise exception '必須先完成小遊戲及 14 人逐人抽籤';
+ end if;
+ update public.event_settings set draw_phase='voting',draw_completed=true where id=true;
+ return json_build_object('success',true,'voting_open',true);
+end $;
+
+create or replace function public.admin_reset_event(p_password text)
+returns boolean language plpgsql security definer set search_path=public,extensions as $
+begin
+ perform pg_advisory_xact_lock(817263);
+ if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+ delete from public.participants;
+ update public.gift_numbers set gift_name='',updated_at=now();
+ update public.event_settings set draw_completed=false,draw_phase='registration',
+  game_started_at=null,game_ends_at=null,draw_started_at=null,
+  votes_published=false,votes_publish_at=null where id=true;
+ return true;
+end $;
+
 revoke all on function public.register_gift(text,uuid,text,text) from public;
 revoke all on function public.admin_start_game(text) from public;
 revoke all on function public.submit_game_click(uuid) from public;
