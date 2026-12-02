@@ -322,7 +322,7 @@ declare v_rank integer; v_clicks integer; v_assignment integer; v_turn uuid; v_p
 begin
  select draw_phase into v_phase from public.event_settings where id=true;
  select rank,clicks into v_rank,v_clicks from public.draw_game_results where participant_id=p_participant_id;
- select gift_number into v_assignment from public.draw_assignments where participant_id=p_participant_id and drawn_by=p_participant_id;
+ select gift_number into v_assignment from public.draw_assignments where drawn_by=p_participant_id;
  select p.id into v_turn from public.draw_game_results r join public.participants p on p.id=r.participant_id
  where not exists(select 1 from public.draw_assignments a where a.drawn_by=p.id) order by r.rank limit 1;
  return json_build_object('phase',v_phase,'rank',v_rank,'clicks',v_clicks,'my_drawn_number',v_assignment,'my_turn',v_turn=p_participant_id);
@@ -424,6 +424,39 @@ begin
  return json_build_object('success',true,'drawn_count',v_done);
 end $$;
 
+
+create or replace function public.admin_test_set_clicks(p_password text,p_results jsonb)
+returns boolean language plpgsql security definer set search_path=public,extensions as $
+declare v_item jsonb; v_id uuid; v_clicks integer;
+begin
+ if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+ if (select phase from public.draw_test_settings where id=true)<>'game' then raise exception '測試小遊戲尚未開始'; end if;
+ if jsonb_typeof(p_results)<>'array' then raise exception '點擊資料格式錯誤'; end if;
+ for v_item in select * from jsonb_array_elements(p_results) loop
+  v_id:=(v_item->>'id')::uuid; v_clicks:=(v_item->>'clicks')::integer;
+  if v_clicks<0 or v_clicks>100000 then raise exception '點擊數超出範圍'; end if;
+  update public.draw_test_game_results set clicks=v_clicks where participant_id=v_id;
+  if not found then raise exception '找不到測試參加者'; end if;
+ end loop;
+ return true;
+end $;
+
+create or replace function public.admin_test_set_ranking(p_password text,p_ordered_ids uuid[])
+returns boolean language plpgsql security definer set search_path=public,extensions as $
+declare v_total integer;
+begin
+ if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+ if (select phase from public.draw_test_settings where id=true)<>'ranking' then raise exception '測試尚未進入排名階段'; end if;
+ select count(*) into v_total from public.draw_test_participants;
+ if coalesce(array_length(p_ordered_ids,1),0)<>14 or (select count(distinct x) from unnest(p_ordered_ids) x)<>14
+  or exists(select 1 from unnest(p_ordered_ids) x where not exists(select 1 from public.draw_test_participants p where p.id=x))
+ then raise exception '排名必須包含全部 14 位測試參加者且不可重複'; end if;
+ update public.draw_test_game_results r set rank=q.rank
+ from (select x as participant_id,ord::integer rank from unnest(p_ordered_ids) with ordinality u(x,ord)) q
+ where r.participant_id=q.participant_id;
+ return true;
+end $;
+
 revoke all on function public.register_gift(text,uuid,text,text) from public;
 revoke all on function public.admin_start_game(text) from public;
 revoke all on function public.submit_game_click(uuid) from public;
@@ -439,12 +472,12 @@ revoke all on function public.admin_reset_test_mode(text) from public;
 revoke all on function public.admin_test_snapshot(text) from public;
 revoke all on function public.admin_test_start(text) from public;
 revoke all on function public.admin_test_finish_game(text) from public;
-revoke all on function public.admin_test_draw_all(text) from public;
+revoke all on function public.admin_test_draw_all(text) from public;\nrevoke all on function public.admin_test_set_clicks(text,jsonb) from public;\nrevoke all on function public.admin_test_set_ranking(text,uuid[]) from public;
 grant execute on function public.register_gift(text,uuid,text,text),public.admin_start_game(text),
  public.submit_game_click(uuid),public.admin_close_game(text),public.admin_set_couples(text,jsonb),
  public.admin_ranking(text,uuid[]),public.draw_next(uuid),public.my_draw_status(uuid),
  public.admin_draw_overview(text),public.admin_reset_test_mode(text),public.admin_test_snapshot(text),
- public.admin_test_start(text),public.admin_test_finish_game(text),public.admin_test_draw_all(text)
+ public.admin_test_start(text),public.admin_test_finish_game(text),public.admin_test_draw_all(text),\n public.admin_test_set_clicks(text,jsonb),public.admin_test_set_ranking(text,uuid[])
  to anon,authenticated;
 
 commit;
