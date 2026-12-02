@@ -1,148 +1,40 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {createRoot} from 'react-dom/client';
-import {createClient} from '@supabase/supabase-js';
-import {Gift,Snowflake,Users,LockKeyhole,Sparkles,Copy,LogOut,RotateCcw,CheckCircle2,Eye,EyeOff} from 'lucide-react';
-import './style.css';
-
-const URL=import.meta.env.VITE_SUPABASE_URL;
-const KEY=import.meta.env.VITE_SUPABASE_ANON_KEY;
-const supabase=URL&&KEY?createClient(URL,KEY):null;
-const localIdKey='christmas_draw_participant_id';
-const getPid=()=>{let v=localStorage.getItem(localIdKey);if(!v){v=crypto.randomUUID();localStorage.setItem(localIdKey,v)}return v;};
-
+import React,{useEffect,useRef,useState} from 'react';
+import{createRoot}from'react-dom/client';import{createClient}from'@supabase/supabase-js';import{Gift,Snowflake,Users,LockKeyhole,Copy,Play,Heart,ArrowUp,ArrowDown,LogOut,MousePointerClick}from'lucide-react';import'./style.css';
+const U=import.meta.env.VITE_SUPABASE_URL,K=import.meta.env.VITE_SUPABASE_ANON_KEY,db=U&&K?createClient(U,K):null,KEY='christmas_draw_participant_id';
+const getId=()=>{let x=localStorage.getItem(KEY);if(!x){x=crypto.randomUUID();localStorage.setItem(KEY,x)}return x};
 function App(){
- const [pid]=useState(getPid),[name,setName]=useState(''),[submittedGift,setSubmittedGift]=useState('');
- const loadingRef=useRef(false);
- const [participant,setParticipant]=useState(null),[participants,setParticipants]=useState([]),[count,setCount]=useState(25),[total,setTotal]=useState(0);
- const [drawCompleted,setDrawCompleted]=useState(false),[myVotes,setMyVotes]=useState([]);
- const [adminOpen,setAdminOpen]=useState(false),[password,setPassword]=useState(''),[adminOk,setAdminOk]=useState(false);
- const [adminParticipants,setAdminParticipants]=useState([]),[voteCounts,setVoteCounts]=useState([]),[votesRevealed,setVotesRevealed]=useState(false);
- const [limitInput,setLimitInput]=useState(25),[resetPassword,setResetPassword]=useState('');
- const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[configured,setConfigured]=useState(Boolean(supabase));
- const [showOwnGift,setShowOwnGift]=useState(false),[showAdminGifts,setShowAdminGifts]=useState(false);
- const [votesPublishedAt,setVotesPublishedAt]=useState(null),[countdown,setCountdown]=useState(10),[publishedTopThree,setPublishedTopThree]=useState([]);
-
- async function load(){
-  if(!supabase){setConfigured(false);return}
-  if(loadingRef.current)return;
-  loadingRef.current=true;
-  const {data:event,error}=await supabase.rpc('public_event');
-  if(error){setNotice('雲端資料庫尚未完成更新，請先執行新版 SQL migration。');return}
-  setConfigured(true);const limit=Number(event?.participant_limit||25);
-  setCount(limit);setLimitInput(limit);setDrawCompleted(Boolean(event?.draw_completed));setTotal(Number(event?.participant_count||0));
-  setVotesPublishedAt(event?.votes_published&&event?.votes_publish_at?event.votes_publish_at:null);
-  const {data:mine}=await supabase.rpc('my_draw',{p_participant_id:pid});
-  const me=mine?.[0]||null;setParticipant(me);
-  const {data:votes}=await supabase.rpc('my_votes',{p_participant_id:pid});
-  setMyVotes((votes||[]).map(x=>x.target_participant_id));
-  if(event?.draw_completed){
-   const {data:list}=await supabase.rpc('public_revealed_participants');
-   setParticipants(list||[]);setTotal((list||[]).length);
-  }else{
-   setParticipants([]);
-  }
-  loadingRef.current=false;
- }
- useEffect(()=>{load();if(!supabase)return;const poll=setInterval(()=>{if(document.visibilityState==='visible')load()},15000);return()=>clearInterval(poll)},[]);
- useEffect(()=>{if(!votesPublishedAt||!supabase)return;let finished=false;const tick=async()=>{const elapsed=(Date.now()-new Date(votesPublishedAt).getTime())/1000;const left=Math.max(0,10-Math.floor(elapsed));setCountdown(left);if(left===0&&!finished){finished=true;const {data,error}=await supabase.rpc('public_top_three');if(!error)setPublishedTopThree(data||[]);else setNotice('公布結果讀取失敗：'+error.message)}};tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer)},[votesPublishedAt]);
-
- async function draw(e){
-  e.preventDefault();
-  if(!name.trim())return setNotice('請輸入姓名');
-  if(!submittedGift.trim())return setNotice('請輸入你準備的禮物');
-  if(name.trim().toLowerCase()==='qq'&&submittedGift.trim().toLowerCase()==='qq'){
-   setBusy(true);setNotice('');
-   const adminPassword='qqqq';
-   const {data,error}=await supabase.rpc('admin_check',{p_password:adminPassword});
-   if(error||!data){setNotice('管理員驗證失敗，請確認管理員密碼設定。');setBusy(false);return;}
-   setPassword(adminPassword);setAdminOpen(true);setAdminOk(true);setVotesRevealed(false);setVoteCounts([]);
-   const {data:list,error:listError}=await supabase.rpc('admin_list_voters',{p_password:adminPassword});
-   if(listError)setNotice('管理員已登入，但讀取名單失敗：'+listError.message);
-   else{setAdminParticipants(list||[]);setNotice('管理員登入成功。');}
-   setBusy(false);return;
-  }
-  setBusy(true);setNotice('');
-  const {data,error}=await supabase.rpc('draw_number',{p_name:name.trim(),p_participant_id:pid,p_submitted_gift:submittedGift.trim()});
-  if(error)setNotice(error.message);else{setParticipant({number:data.number,name:data.name,submitted_gift:data.gift});setNotice('登記成功並抽籤完成！請記住你的號碼。');await load()}
-  setBusy(false);
- }
- async function login(){
-  setBusy(true);const {data,error}=await supabase.rpc('admin_check',{p_password:password});
-  if(error||!data){setNotice('管理員密碼錯誤');setAdminOk(false)}
-  else{setAdminOk(true);setVotesRevealed(false);setVoteCounts([]);await loadAdminParticipants();setNotice('管理員驗證成功')}
-  setBusy(false);
- }
- async function loadAdminParticipants(){
-  if(!password)return;
-  const {data,error}=await supabase.rpc('admin_list_voters',{p_password:password});
-  if(error)setNotice(error.message);else setAdminParticipants(data||[]);
- }
- async function completeDraw(){
-  if(!window.confirm('確定所有人都已完成登記？按下後會公開所有人的姓名與禮物，並開放投票。'))return;
-  setBusy(true);const {data,error}=await supabase.rpc('admin_complete_draw',{p_password:password});
-  if(error)setNotice(error.message);else{setNotice('抽選完畢！已公開所有人的姓名與禮物，匿名投票正式開放。');await load();await loadAdminParticipants()}
-  setBusy(false);
- }
- async function revealVotes(){
-  if(!window.confirm('確定公布最終投票結果？所有手機與電腦將同步進入 10 秒全螢幕倒數，倒數結束後公開前三名。公布後無法撤回。'))return;
-  setBusy(true);const {error}=await supabase.rpc('admin_publish_votes',{p_password:password});
-  if(error)setNotice(error.message);else{const {data:counts}=await supabase.rpc('admin_vote_counts',{p_password:password});setVoteCounts(counts||[]);setVotesRevealed(true);await load();setNotice('已啟動全裝置同步公布！')}
-  setBusy(false);
- }
- async function castVote(targetId){
-  if(!participant)return setNotice('請先完成登記與抽籤');
-  if(!drawCompleted)return setNotice('管理員尚未宣布抽選完畢');
-  if(myVotes.includes(targetId))return setNotice('你已經投過這份禮物，不能重複投票');
-  if(myVotes.length>=3)return setNotice('每人只有 3 票，你的票數已用完');
-  setBusy(true);const {error}=await supabase.rpc('cast_gift_vote',{p_participant_id:pid,p_target_participant_id:targetId});
-  if(error)setNotice(error.message);else setNotice('投票成功！你的投票是匿名的。');
-  await load();setBusy(false);
- }
- async function resetPersonVotes(person){
-  if(!window.confirm('確定清除「'+person.display_name+'」的全部投票紀錄？清除後可重新投 3 票。'))return;
-  setBusy(true);const {error}=await supabase.rpc('admin_reset_participant_votes',{p_password:password,p_participant_id:person.participant_id});
-  if(error)setNotice(error.message);else{setVotesRevealed(false);setVoteCounts([]);await loadAdminParticipants();if(person.participant_id===pid)await load();setNotice('已清除該參加者的投票紀錄')}
-  setBusy(false);
- }
- async function saveLimit(){
-  const v=Number(limitInput);if(!Number.isInteger(v)||v<1||v>25)return setNotice('人數必須介於 1 到 25 人');
-  setBusy(true);const {error}=await supabase.rpc('admin_set_limit',{p_password:password,p_limit:v});
-  if(error)setNotice(error.message);else{setNotice('登記人數已更新');await load()}setBusy(false);
- }
- async function resetAll(){
-  if(!resetPassword)return setNotice('請再次輸入管理員密碼確認重置');
-  if(!window.confirm('確定全部 Reset？會清除所有參加者、禮物登記、抽籤與投票資料，無法復原。'))return;
-  setBusy(true);const {error}=await supabase.rpc('admin_reset_event',{p_password:resetPassword});
-  if(error)setNotice(error.message);else{setParticipant(null);setName('');setSubmittedGift('');setMyVotes([]);setVotesPublishedAt(null);setPublishedTopThree([]);setCountdown(10);setResetPassword('');setNotice('全部 Reset 完成，人數與管理員密碼保留。');await load();await loadAdminParticipants()}
-  setBusy(false);
- }
- async function copyLink(){await navigator.clipboard.writeText(location.href);setNotice('活動連結已複製')}
- const remaining=Math.max(0,count-total);
- const sorted=useMemo(()=>[...participants].sort((a,b)=>a.draw_number-b.draw_number),[participants]);
- return <main className="shell">
-  <header><div className="snow"><Snowflake/><Snowflake/><Snowflake/></div><div className="brand">CHRISTMAS <span>✦</span> 2026</div><h1>聖誕幸運抽籤</h1><p>Share the joy · Find your lucky gift</p><div className="ornament">🎄　🎁　❄️　🎅　❄️　🎁</div></header>
-  <section className="stats"><div><Users/><b>{count}</b><small>抽籤名額</small></div><div><Gift/><b>{total}</b><small>已登記人數</small></div><div><Sparkles/><b>{remaining}</b><small>剩餘名額</small></div></section>
-  {!configured?<section className="panel"><h2>雲端服務尚未設定</h2><p>請先完成 Supabase 設定。</p></section>:<>
-   {!participant?<form className="panel" onSubmit={draw}><div className="section-title"><Gift/><h2>登記你的聖誕禮物並抽號碼</h2></div><label>你的姓名</label><input value={name} onChange={e=>setName(e.target.value)} maxLength="40" placeholder="請輸入姓名" required/><label>你準備的禮物</label><input value={submittedGift} onChange={e=>setSubmittedGift(e.target.value)} maxLength="100" placeholder="請輸入禮物名稱" required/><button disabled={busy||drawCompleted||total>=count} className="primary">{busy?'處理中…':'🎁 登記並抽籤'}</button><p className="hint">每人限登記一次。抽籤完成前，其他參加者看不到你的姓名與禮物。</p></form>:<section className="panel result"><div>YOUR LUCKY NUMBER</div><div className="big-number">{String(participant.number).padStart(2,'0')}</div><h2>恭喜 {participant.name}！</h2><p>你的禮物已完成登記，抽籤號碼已固定。</p><div className="own-gift"><span>你登記的禮物：</span><b>{showOwnGift?(participant.submitted_gift||'已登記'):'••••••••'}</b><button type="button" className="gift-visibility" aria-label={showOwnGift?'隱藏禮物內容':'顯示禮物內容'} title={showOwnGift?'隱藏禮物內容':'顯示禮物內容'} onClick={()=>setShowOwnGift(v=>!v)}>{showOwnGift?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></section>}
-   {!drawCompleted?<section className="panel"><div className="section-title"><LockKeyhole/><h2>等待管理員宣布抽選完畢</h2></div><p className="hint">目前尚未公開任何人的姓名與禮物。管理員確認所有人都完成登記後，會按下「抽選完畢」，屆時才會公開清單並開放投票。</p><div className="vote-summary">目前登記進度：<b>{total} / {count}</b></div></section>:<section className="panel"><div className="section-title"><Gift/><h2>聖誕禮物公開清單</h2><span className="live">VOTING OPEN</span></div><p className="hint">所有人的姓名、抽籤號碼與禮物已公開。每人有 3 票，每份禮物只能投 1 次；投票者身分不會公開。</p><div className="vote-summary">{participant?<>你已使用 <b>{myVotes.length}</b> / 3 票，剩餘 <b>{Math.max(0,3-myVotes.length)}</b> 票</>:'完成登記後即可匿名投票'}</div><div className="gift-grid">{sorted.map(person=><article className="gift-card" key={person.participant_id}><div className="number">{String(person.draw_number).padStart(2,'0')} 號</div><div className="gift-name">{person.submitted_gift}</div><div className="gift-owner">{person.display_name}</div><div className="vote-footer"><button className={myVotes.includes(person.participant_id)?'voted':'vote-button'} onClick={()=>castVote(person.participant_id)} disabled={busy||!participant||myVotes.includes(person.participant_id)||myVotes.length>=3||person.participant_id===pid}>{person.participant_id===pid?'自己的禮物':myVotes.includes(person.participant_id)?'已投票':myVotes.length>=3?'票數已用完':'投一票'}</button></div></article>)}</div></section>}
-  </>}
-  <footer><button className="ghost" onClick={copyLink}><Copy size={16}/> 複製活動連結</button><button className="ghost" onClick={()=>{setAdminOpen(true);setAdminOk(false);setPassword('');setResetPassword('');setAdminParticipants([]);setVoteCounts([]);setVotesRevealed(false);setShowAdminGifts(false)}}><LockKeyhole size={16}/> 管理者模式</button></footer>
-  {adminOpen&&<section className="panel admin"><div className="section-title"><LockKeyhole/><h2>管理員後台</h2></div>{!adminOk?<><label>管理員密碼</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="輸入管理員密碼"/><button className="primary" onClick={login} disabled={busy}>登入管理員</button></>:<>
-   <p className="hint">管理員可查看所有登記者資料；一般參加者在抽選完成前無法取得此清單。</p>
-   <div className="limit-row"><label>登記人數上限</label><input type="number" min="1" max="25" value={limitInput} onChange={e=>setLimitInput(e.target.value)}/><button onClick={saveLimit} disabled={busy||drawCompleted}>更新人數</button></div>
-   <div className="admin-gift-visibility"><span>登記名單（只顯示姓名）</span><button type="button" className="gift-visibility" aria-label={showAdminGifts?'隱藏所有人的禮物':'顯示所有人的禮物'} title={showAdminGifts?'隱藏所有人的禮物':'顯示所有人的禮物'} onClick={()=>setShowAdminGifts(v=>!v)}>{showAdminGifts?<EyeOff size={18}/>:<Eye size={18}/>}</button></div><div className="admin-list">{adminParticipants.map(person=><div className="admin-person" key={person.participant_id}><b>{String(person.draw_number).padStart(2,'0')} 號｜{person.display_name}</b>{showAdminGifts&&<span>禮物：{person.submitted_gift||'未填寫'}</span>}<small>已投 {person.vote_count} 票</small>{drawCompleted&&<button className="danger small-danger" onClick={()=>resetPersonVotes(person)} disabled={busy}>重設此人投票</button>}</div>)}</div>
-   {!drawCompleted?<button className="primary complete-draw" onClick={completeDraw} disabled={busy||adminParticipants.length!==count}> <CheckCircle2 size={17}/> 抽選完畢並開放投票（{adminParticipants.length}/{count}）</button>:<><button className="primary" onClick={revealVotes} disabled={busy||Boolean(votesPublishedAt)}>{votesPublishedAt?'已公布最終結果':'🏆 公布最終結果（全裝置同步倒數 10 秒）'}</button>{votesRevealed&&<div className="admin-list">{voteCounts.map(x=><div className="admin-person" key={x.target_participant_id}><b>{String(x.draw_number).padStart(2,'0')} 號｜{x.display_name}</b><span>{x.submitted_gift}</span><strong>🗳️ {x.vote_count} 票</strong></div>)}</div>}</>}
-   <div className="reset-box"><div className="section-title"><RotateCcw/><h3>全部 Reset</h3></div><p className="hint">清除所有參加者、禮物登記、抽籤與投票資料；人數上限及管理員密碼保留。</p><label>再次輸入管理員密碼</label><input type="password" value={resetPassword} onChange={e=>setResetPassword(e.target.value)} placeholder="輸入管理員密碼以確認 Reset"/><button className="danger" onClick={resetAll} disabled={busy}>全部 Reset</button></div>
-   <button className="ghost" onClick={()=>{setAdminOk(false);setPassword('');setResetPassword('');setAdminParticipants([]);setVoteCounts([]);setVotesRevealed(false);setShowAdminGifts(false)}}><LogOut size={16}/> 登出</button>
-  </>}</section>}
-
-  {votesPublishedAt&&<div className="winner-reveal-overlay" role="dialog" aria-modal="true" aria-label="聖誕人氣獎公布">
-   {countdown>0?<div className="winner-countdown-wrap"><div className="winner-snow">✦　❄　✦　❄　✦</div><div className="winner-kicker">CHRISTMAS AWARDS 2026</div><h2>聖誕人氣獎</h2><p>WINNERS WILL BE REVEALED IN</p><div className="countdown-number" key={countdown}>{countdown}</div><div className="winner-bottom">準備迎接今年的人氣禮物！</div></div>:<div className="winner-stage-wrap"><div className="winner-kicker">CHRISTMAS AWARDS 2026</div><h1>🏆 聖誕人氣 TOP 3 🏆</h1><p className="winner-subtitle">THE WINNERS ARE</p><div className="winner-podium">
-    {publishedTopThree.length===0?<div className="winner-loading">正在揭曉得獎名單…</div>:<>{[publishedTopThree[1],publishedTopThree[0],publishedTopThree[2]].filter(Boolean).map(person=>{const rank=person.rank;return <div className={'winner-place winner-place-'+rank} key={person.participant_id}><div className="winner-medal">{rank===1?'👑':rank===2?'🥈':'🥉'}</div><div className="winner-rank">第 {rank} 名</div><strong>{person.display_name}</strong><span>{person.submitted_gift}</span><b>{person.vote_count} 票</b><div className="winner-pillar">{rank}</div></div>})}</>}
-   </div><div className="winner-congrats">CONGRATULATIONS ✨</div></div>}
-  </div>}
-  {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
-  <p className="fine">Made with 🎄 for a joyful Christmas</p>
- </main>;
+ const[pid]=useState(getId),[name,N]=useState(''),[gift,G]=useState(''),[ev,E]=useState({participant_limit:14,participant_count:0,draw_phase:'registration'}),[me,M]=useState(null),[st,S]=useState({}),[people,P]=useState([]),[votes,V]=useState([]),[busy,B]=useState(false),[msg,Q]=useState(''),[admin,A]=useState(false),[ok,O]=useState(false),[pw,W]=useState(''),[roster,R]=useState([]),[overview,D]=useState([]),[pairs,C]=useState([['',''],['','']]),[rank,T]=useState([]),[test,X]=useState(null),[tc,TC]=useState({}),[tr,TR]=useState([]);
+ const lock=useRef(false),phase=ev.draw_phase||'registration',left=ev.game_ends_at?Math.max(0,Math.ceil((new Date(ev.game_ends_at)-Date.now())/1000)):0;
+ async function load(){if(!db||lock.current)return;lock.current=true;try{let a=await db.rpc('public_event');if(a.error)throw a.error;E(a.data||{});let b=await db.rpc('my_draw',{p_participant_id:pid});M(b.data?.[0]||null);let c=await db.rpc('my_draw_status',{p_participant_id:pid});S(c.data||{});if(a.data?.draw_phase==='voting'){let d=await db.rpc('public_revealed_participants');P(d.data||[]);let v=await db.rpc('my_votes',{p_participant_id:pid});V((v.data||[]).map(x=>x.target_participant_id))}else P([])}catch(e){Q(e.message)}finally{lock.current=false}}
+ useEffect(()=>{load();let t=setInterval(()=>{if(document.visibilityState==='visible')load()},2000);return()=>clearInterval(t)},[]);
+ async function rpc(fn,args={}){B(true);Q('');try{let r=await db.rpc(fn,args);if(r.error)throw r.error;await load();return r.data}catch(e){Q(e.message);return null}finally{B(false)}}
+ async function reg(e){e.preventDefault();if(!N.trim()||!G.trim())return Q('請輸入姓名及禮物');let r=await rpc('register_gift',{p_name:N.trim(),p_participant_id:pid,p_submitted_gift:G.trim(),p_gift_image_url:''});if(r)Q('登記完成，不會分配或顯示號碼。')}
+ async function login(){let r=await db.rpc('admin_check',{p_password:pw});if(r.error||!r.data)return Q('管理員密碼錯誤');O(true);await adminLoad()}
+ async function adminLoad(){let r=await db.rpc('admin_list_voters',{p_password:pw});if(r.error)return Q(r.error.message);R(r.data||[]);let o=await db.rpc('admin_draw_overview',{p_password:pw});D(o.data||[]);let t=await db.rpc('admin_test_snapshot',{p_password:pw});if(!t.error){X(t.data);TC(Object.fromEntries((t.data.participants||[]).map(p=>[p.id,p.clicks])));TR((t.data.participants||[]).slice().sort((a,b)=>(a.rank||99)-(b.rank||99)).map(p=>p.id))}T((o.data||[]).filter(p=>p.game_rank).sort((a,b)=>a.game_rank-b.game_rank).map(p=>p.participant_id))}
+ async function adminRpc(fn,args={}){let x=await rpc(fn,{p_password:pw,...args});if(x!==null)await adminLoad();return x}
+ const move=(a,set,i,d)=>{let n=i+d;if(n<0||n>=a.length)return;let z=[...a];[z[i],z[n]]=[z[n],z[i]];set(z)};
+ const myTurn=st.my_turn;
+ return <main className="shell"><header><div className="snow"><Snowflake/><Snowflake/><Snowflake/></div><div className="brand">CHRISTMAS ✦ 2026</div><h1>聖誕幸運抽籤</h1><p>Share the joy · Find your lucky gift</p><div className="ornament">🎄　🎁　❄️　🎅　❄️</div></header>
+ <section className="stats"><div><Users/><b>14</b><small>參加名額</small></div><div><Gift/><b>{ev.participant_count||0}</b><small>已登記人數</small></div><div><Gift/><b>{Math.max(0,14-(ev.participant_count||0))}</b><small>剩餘名額</small></div></section>
+ {!me&&phase==='registration'&&<form className="panel" onSubmit={reg}><h2>🎁 登記你的聖誕禮物</h2><label>姓名</label><input value={name} onChange={e=>N(e.target.value)} required/><label>禮物名稱</label><input value={gift} onChange={e=>G(e.target.value)} required/><button className="primary" disabled={busy}>完成登記</button><p className="hint">登記後不分配號碼，也不會顯示其他人的資料。</p></form>}
+ {me&&<section className="panel"><h2>登記完成：{me.name}</h2><p>你的禮物：{me.submitted_gift}</p><p className="hint">目前階段：{phase}</p></section>}
+ {phase==='registration'&&<section className="panel"><h2>等待管理員開啟小遊戲</h2><p>登記 {ev.participant_count||0}/14 人。</p></section>}
+ {phase==='game'&&<section className="panel"><h2><MousePointerClick/> 30 秒點擊遊戲</h2><h2>剩餘 {left} 秒</h2><p>你的點擊次數：{st.clicks||0}</p><button className="primary" disabled={!me||busy||left===0} onClick={()=>rpc('submit_game_click',{p_participant_id:pid})}>🎄 點我！</button></section>}
+ {phase==='ranking'&&<section className="panel"><h2>等待管理員確認小遊戲排名</h2></section>}
+ {phase==='drawing'&&<section className="panel"><h2>🎁 逐人抽籤</h2>{myTurn?<button className="primary" disabled={busy} onClick={async()=>{let r=await rpc('draw_next',{p_participant_id:pid});if(r)Q('你抽到 '+r.gift_number+' 號！')}}>輪到你了！開始抽籤</button>:<p>尚未輪到你，請稍候。</p>}{st.my_drawn_number&&<h2>你抽到 {st.my_drawn_number} 號</h2>}</section>}
+ {phase==='drawn'&&<section className="panel"><h2>全員已完成抽籤</h2><p>等待管理員公開名單及開放投票。</p>{st.my_drawn_number&&<h2>你的號碼：{st.my_drawn_number}</h2>}</section>}
+ {phase==='voting'&&<section className="panel"><h2>聖誕禮物清單</h2><p>已投 {votes.length}/3 票</p><div className="gift-grid">{people.map(p=><article className="gift-card" key={p.participant_id}><div className="number">{p.draw_number} 號</div><div className="gift-name">{p.submitted_gift}</div><div className="gift-owner">{p.display_name}</div><button disabled={!me||busy||votes.length>=3||votes.includes(p.participant_id)||p.participant_id===pid} onClick={async()=>{let r=await db.rpc('cast_gift_vote',{p_participant_id:pid,p_target_participant_id:p.participant_id});if(r.error)Q(r.error.message);else Q('投票成功');await load()}}>{p.participant_id===pid?'自己的禮物':votes.includes(p.participant_id)?'已投票':'投一票'}</button></article>)}</div></section>}
+ <footer><button className="ghost" onClick={()=>navigator.clipboard.writeText(location.href).then(()=>Q('連結已複製'))}><Copy/> 複製連結</button><button className="ghost" onClick={()=>{A(!admin);O(false)}}><LockKeyhole/> 管理者模式</button></footer>
+ {admin&&<section className="panel admin"><h2>管理員後台</h2>{!ok?<><input type="password" placeholder="管理員密碼" value={pw} onChange={e=>W(e.target.value)}/><button className="primary" onClick={login}>登入</button></>:<>
+ <p>正式階段：{phase}｜登記 {roster.length}/14</p><div className="admin-list">{roster.map(p=><div className="admin-person" key={p.participant_id}><b>{p.display_name}</b><span>{p.submitted_gift}</span><small>{p.draw_number?'後台編號 '+p.draw_number:'未分配號碼'}</small></div>)}</div>
+ {phase==='registration'&&<><h3><Heart/> 情侶配對（最多兩對）</h3>{pairs.map((p,i)=><div className="limit-row" key={i}><select value={p[0]} onChange={e=>C(a=>a.map((x,j)=>j===i?[e.target.value,x[1]]:x))}><option value="">選擇 A</option>{roster.map(x=><option value={x.participant_id} key={x.participant_id}>{x.display_name}</option>)}</select><select value={p[1]} onChange={e=>C(a=>a.map((x,j)=>j===i?[x[0],e.target.value]:x))}><option value="">選擇 B</option>{roster.map(x=><option value={x.participant_id} key={x.participant_id}>{x.display_name}</option>)}</select></div>)}<button onClick={()=>adminRpc('admin_set_couples',{p_pairs:pairs.filter(p=>p[0]&&p[1])})}>儲存情侶配對</button><button className="primary" disabled={busy||roster.length!==14} onClick={()=>adminRpc('admin_start_game') }><Play/> 全數人登記完畢，開啟小遊戲</button></>}
+ {phase==='game'&&<button className="primary" disabled={busy||left>0} onClick={()=>adminRpc('admin_close_game')}>結束小遊戲，進入排名</button>}
+ {phase==='ranking'&&<><h3>排名調整（同分者手動排序）</h3>{rank.map((id,i)=>{let p=overview.find(x=>x.participant_id===id);return <div className="admin-person" key={id}><b>{i+1}. {p?.display_name}</b><span>{p?.clicks} 次</span><button onClick={()=>move(rank,T,i,-1)}><ArrowUp/></button><button onClick={()=>move(rank,T,i,1)}><ArrowDown/></button></div>})}<button className="primary" onClick={()=>adminRpc('admin_ranking',{p_ordered_ids:rank})}>確認排名，開始抽籤</button></>}
+ {phase==='drawing'&&<div className="admin-list">{overview.map(p=><div className="admin-person" key={p.participant_id}><b>{p.game_rank}. {p.display_name}</b><span>{p.drawn?'抽到 '+p.drawn_number+' 號':'等待抽籤'}</span></div>)}</div>}
+ {phase==='drawn'&&<button className="primary" onClick={()=>adminRpc('admin_open_voting')}>全員抽完，公開名單並開放投票</button>}
+ <hr/><h3>虛擬 14 人測試模式（獨立資料）</h3><button className="danger" onClick={()=>adminRpc('admin_reset_test_mode')}>建立／重置虛擬 14 人</button><button onClick={adminLoad}>重新讀取測試資料</button>
+ {test&&<><p>測試階段：{test.phase}</p>{(test.participants||[]).map(p=><div className="admin-person" key={p.id}><b>{p.name}｜{p.gift}</b><span>編號 {p.gift_number}｜點擊 <input style={{width:65}} type="number" value={tc[p.id]??0} onChange={e=>TC(x=>({...x,[p.id]:e.target.value}))}/></span><small>{p.rank?'排名 '+p.rank:''} {p.drawn_number?'抽到 '+p.drawn_number:''}</small></div>)}<button onClick={()=>adminRpc('admin_test_start')}>測試開始 30 秒遊戲</button><button onClick={()=>adminRpc('admin_test_set_clicks',{p_results:Object.entries(tc).map(([id,clicks])=>({id,clicks:Number(clicks)}))})}>儲存測試點擊數</button><button onClick={()=>adminRpc('admin_test_finish_game')}>測試結束遊戲</button>{test.phase==='ranking'&&<><h3>測試排名排序</h3>{tr.map((id,i)=>{let p=test.participants.find(x=>x.id===id);return <div className="admin-person" key={id}><b>{i+1}. {p?.name}</b><button onClick={()=>move(tr,TR,i,-1)}><ArrowUp/></button><button onClick={()=>move(tr,TR,i,1)}><ArrowDown/></button></div>})}<button onClick={()=>adminRpc('admin_test_set_ranking',{p_ordered_ids:tr})}>儲存測試排名</button><button className="primary" onClick={()=>adminRpc('admin_test_draw_all')}>執行 14 人安全抽籤測試</button></>}</>}
+ <button className="ghost" onClick={()=>O(false)}><LogOut/> 登出</button></>}</section>}
+ {msg&&<div className="notice" role="status">{msg}<button onClick={()=>Q('')}>×</button></div>}<p className="fine">Made with 🎄 for a joyful Christmas</p></main>
 }
 createRoot(document.getElementById('root')).render(<App/>);
