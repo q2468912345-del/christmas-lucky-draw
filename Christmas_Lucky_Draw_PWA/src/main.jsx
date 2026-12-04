@@ -14,7 +14,7 @@ function App(){
  const [name,setName]=useState(''),[gift,setGift]=useState(''),[mine,setMine]=useState(saved());
  const [password,setPassword]=useState(''),[admin,setAdmin]=useState(false),[adminOpen,setAdminOpen]=useState(false);
  const [rows,setRows]=useState([]),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[clicks,setClicks]=useState(0);
- const [testRows,setTestRows]=useState([]),[testMode,setTestMode]=useState(false);
+ const [testRows,setTestRows]=useState([]),[testMode,setTestMode]=useState(false),[testResult,setTestResult]=useState(null);
  const [coupleA,setCoupleA]=useState(''),[coupleB,setCoupleB]=useState(''),[couplePairs,setCouplePairs]=useState([]);
  const [drawStatus,setDrawStatus]=useState(null),[phase,setPhase]=useState(null);
  const call=async(fn,args={})=>{const {data,error}=await supabase.rpc(fn,args);if(error)throw error;return data};
@@ -31,7 +31,8 @@ function App(){
  async function saveCouples(){await act(async()=>{const pairs=[...couplePairs];if(coupleA&&coupleB){if(coupleA===coupleB)throw Error('不可選擇同一人');pairs.push({participant_a:coupleA,participant_b:coupleB})}await call('admin_set_couples',{p_password:password,p_pairs:pairs});setCouplePairs(pairs);setCoupleA('');setCoupleB('');setNotice('情侶配對已儲存；小遊戲開始後會鎖定')})}
  function removeCouple(i){setCouplePairs(p=>p.filter((_,n)=>n!==i))}
  async function loadTest(){await act(async()=>{await call('admin_test_start',{p_password:password});const d=await call('admin_test_snapshot',{p_password:password});setTestRows(d.participants||[]);setTestMode(true);setNotice('已建立獨立虛擬測試資料')})}
- async function resetTest(){await act(async()=>{await call('admin_reset_test_mode',{p_password:password});setTestRows([]);setTestMode(false);setNotice('測試資料已清除；正式資料不受影響')})}
+ async function runTestDraw(){await act(async()=>{const result=await call('admin_test_run_draw',{p_password:password});setTestResult(result);const snap=await call('admin_test_snapshot',{p_password:password});setTestRows(snap.participants||[]);setNotice('虛擬抽籤測試完成：14 人、14 份不同禮物，未抽到本人或伴侶')})}
+ async function resetTest(){await act(async()=>{await call('admin_reset_test_mode',{p_password:password});setTestRows([]);setTestMode(false);setTestResult(null);setNotice('測試資料已清除；正式資料不受影響')})}
  async function copy(){await navigator.clipboard.writeText(location.href);setNotice('活動連結已複製')}
  return <main className="shell">
  <header><div className="snow"><Snowflake/><Snowflake/><Snowflake/></div><div className="brand">CHRISTMAS ✦ 2026</div><h1>聖誕幸運抽籤</h1><p>登記・小遊戲・依排名逐人抽籤</p><div className="ornament">🎄　🎁　❄️　🎅　❄️　🎁</div></header>
@@ -47,7 +48,7 @@ function App(){
  <div className="admin-list">{rows.map((r,i)=><div className="admin-person" key={r.participant_id}><b>{r.display_name}｜{r.click_count} 次</b><label>排名（可手動調整）</label><input type="number" min="1" max="14" defaultValue={r.ranking||i+1} onBlur={e=>adminAction('admin_set_ranking',{p_participant_id:r.participant_id,p_ranking:Number(e.target.value)})}/></div>)}</div>
  <button className="primary" onClick={()=>adminAction('admin_confirm_ranking')} disabled={busy}>確認排名並建立抽籤順序</button>
  <button className="primary" onClick={()=>adminAction('admin_open_voting')} disabled={busy}>全部抽完後開放投票</button>
- <div className="reset-box"><h3>獨立虛擬測試模式</h3><p className="hint">測試資料與正式參加者資料分開。</p><button className="primary" onClick={loadTest} disabled={busy}>建立 14 位虛擬測試者</button><button className="danger" onClick={resetTest} disabled={busy}>Reset 測試資料</button>{testMode&&<div className="admin-list">{testRows.map(p=><div className="admin-person" key={p.id}><b>{p.display_name}</b><span>{p.submitted_gift}</span><small>點擊 {p.click_count||0} 次｜排名 {p.ranking||'未設定'}</small></div>)}</div>}</div>
+ <div className="reset-box"><h3>獨立虛擬測試模式</h3><p className="hint">測試資料與正式參加者資料分開。</p><button className="primary" onClick={loadTest} disabled={busy}>建立 14 位虛擬測試者</button><button className="primary" onClick={runTestDraw} disabled={busy||!testMode}>執行 14 人完整抽籤測試</button><button className="danger" onClick={resetTest} disabled={busy}>Reset 測試資料</button>{testResult&&<p className="hint">測試結果：{testResult.draw_count}/14 人完成｜不同禮物 {testResult.unique_gifts}/14｜本人／伴侶違規 {testResult.invalid_self_or_partner}</p>}{testMode&&<div className="admin-list">{testRows.map(p=><div className="admin-person" key={p.id}><b>{p.display_name}</b><span>{p.submitted_gift}</span><small>點擊 {p.click_count||0} 次｜排名 {p.ranking||'未設定'}</small></div>)}</div>}</div>
  <button className="ghost" onClick={()=>{setAdmin(false);setPassword('')}}><LogOut size={16}/> 登出</button>
  </>}</section>}
  {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
