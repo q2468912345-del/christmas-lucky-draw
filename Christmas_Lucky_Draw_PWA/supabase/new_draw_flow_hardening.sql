@@ -18,6 +18,13 @@ alter table public.participants
 alter table public.draw_couples
   add column if not exists created_at timestamptz not null default now();
 
+-- Keep gift ownership separate from draw order.
+create table if not exists public.draw_sequence (
+  participant_id uuid primary key references public.participants(id) on delete cascade,
+  ranking integer not null unique check (ranking > 0)
+);
+
+
 -- A participant may appear in either side of exactly one couple.
 create or replace function public.enforce_unique_draw_couple_member()
 returns trigger language plpgsql as $$
@@ -50,13 +57,13 @@ declare
   v_person uuid;
   v_partner uuid;
   v_gift integer;
-  v_choices integer[];
   v_left_people uuid[];
   v_left_gifts integer[];
 begin
   if coalesce(array_length(p_people,1),0)=0 then return true; end if;
   if coalesce(array_length(p_gifts,1),0) <> array_length(p_people,1) then return false; end if;
 
+  -- Choose the remaining participant with the fewest legal gifts first.
   select p.id into v_person
   from unnest(p_people) p(id)
   order by (
@@ -64,8 +71,8 @@ begin
     where g.n <> (select m.gift_number from public.draw_gift_mapping m where m.participant_id=p.id)
       and not exists (
         select 1 from public.draw_couples c
-        join public.draw_gift_mapping m on m.participant_id =
-          case when c.participant_a=p.id then c.participant_b else c.participant_a end
+        join public.draw_gift_mapping m
+          on m.participant_id = case when c.participant_a=p.id then c.participant_b else c.participant_a end
         where p.id in (c.participant_a,c.participant_b) and m.gift_number=g.n
       )
   ) asc
@@ -232,9 +239,14 @@ begin
   if (select count(*) from public.draw_game_results where ranking between 1 and v_limit)<>v_limit
     or (select count(distinct ranking) from public.draw_game_results where ranking between 1 and v_limit)<>v_limit
     or (select count(*) from public.participants)<>v_limit then raise exception '請先為所有人設定不重複的完整排名'; end if;
+  -- Gift number identifies the participant who supplied that gift.
   delete from public.draw_gift_mapping;
   insert into public.draw_gift_mapping(participant_id,gift_number)
-  select id,row_number() over(order by ranking)::integer from public.draw_game_results;
+  select id,row_number() over(order by created_at,id)::integer from public.participants;
+  -- Draw sequence is separate and follows the confirmed game ranking.
+  delete from public.draw_sequence;
+  insert into public.draw_sequence(participant_id,ranking)
+  select participant_id,ranking from public.draw_game_results;
   delete from public.draw_pool;
   insert into public.draw_pool(gift_number)
   select generate_series(1,v_limit);
@@ -256,9 +268,9 @@ begin
   if exists(select 1 from public.draw_results where participant_id=p_participant_id) then
     raise exception '你已完成抽籤';
   end if;
-  select g.participant_id into v_next from public.draw_game_results g
-  where not exists(select 1 from public.draw_results d where d.participant_id=g.participant_id)
-  order by g.ranking limit 1;
+  select s.participant_id into v_next from public.draw_sequence s
+  where not exists(select 1 from public.draw_results d where d.participant_id=s.participant_id)
+  order by s.ranking limit 1;
   if v_next is distinct from p_participant_id then raise exception '尚未輪到你抽籤'; end if;
   select gift_number into v_my_number from public.draw_gift_mapping where participant_id=p_participant_id;
   select case when c.participant_a=p_participant_id then c.participant_b else c.participant_a end into v_partner
@@ -316,6 +328,7 @@ begin
 end $$;
 
 revoke all on function public.draw_can_complete(uuid[],integer[]),public.enforce_unique_draw_couple_member() from public;
+revoke all on public.draw_sequence from anon,authenticated;
 revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid),public.public_draw_phase() from public;
 grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid),public.public_draw_phase() to anon,authenticated;
 
