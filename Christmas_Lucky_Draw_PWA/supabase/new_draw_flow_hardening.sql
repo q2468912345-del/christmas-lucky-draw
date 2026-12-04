@@ -194,7 +194,10 @@ begin
   return true;
 end $$;
 
-create or replace function public.admin_ranking(p_password text)
+-- OUT parameter row types cannot be changed with CREATE OR REPLACE.
+drop function if exists public.admin_ranking(text);
+
+create function public.admin_ranking(p_password text)
 returns table(participant_id uuid,display_name text,submitted_gift text,click_count integer,ranking integer)
 language plpgsql security definer set search_path=public as $$
 begin
