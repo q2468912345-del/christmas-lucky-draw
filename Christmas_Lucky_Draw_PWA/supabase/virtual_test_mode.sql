@@ -107,8 +107,8 @@ begin
   if not coalesce(public.admin_check(p_password),false) then
     raise exception '管理員密碼錯誤';
   end if;
-  if (select started from public.draw_test_state where singleton=true) then
-    raise exception '虛擬測試已開始，請先 Reset 後再修改配對';
+  if exists(select 1 from public.draw_test_draws) then
+    raise exception '虛擬抽籤已執行，請先 Reset 後再修改配對';
   end if;
   if jsonb_typeof(coalesce(p_pairs,'[]'::jsonb)) <> 'array' then
     raise exception '配對資料格式錯誤';
