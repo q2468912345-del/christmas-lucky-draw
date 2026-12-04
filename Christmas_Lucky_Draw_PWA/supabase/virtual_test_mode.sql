@@ -86,10 +86,7 @@ begin
     insert into public.draw_test_people(id,display_name,submitted_gift,click_count,ranking,gift_number)
     values(v_id,'測試者 '||lpad(i::text,2,'0'),'虛擬禮物 '||lpad(i::text,2,'0'),0,null,i);
   end loop;
-  -- Two default couples for exercising both exclusions.
-  insert into public.draw_test_pairs values
-    ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'),
-    ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004');
+  -- Start with no couples so the administrator can choose any A/B pair.
   update public.draw_test_state set started=true,game_started=false,completed=false,created_at=now() where singleton=true;
   return true;
 end $$;
