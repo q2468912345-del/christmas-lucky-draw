@@ -25,19 +25,22 @@ begin
   if new.participant_a = new.participant_b then
     raise exception '不可將自己設定為情侶';
   end if;
-  if exists (
-    select 1 from public.draw_couples c
-    where (tg_op <> 'UPDATE' or (c.participant_a,c.participant_b) is distinct from (old.participant_a,old.participant_b))
-      and (c.participant_a in (new.participant_a,new.participant_b)
-        or c.participant_b in (new.participant_a,new.participant_b)
-        or new.participant_a in (c.participant_a,c.participant_b)
-        or new.participant_b in (c.participant_a,c.participant_b))
-  ) then raise exception '同一位參加者不可重複配對'; end if;
+  if tg_op='UPDATE' then
+    if exists (
+      select 1 from public.draw_couples c
+      where (c.participant_a,c.participant_b) is distinct from (old.participant_a,old.participant_b)
+        and (c.participant_a in (new.participant_a,new.participant_b)
+          or c.participant_b in (new.participant_a,new.participant_b))
+    ) then raise exception '同一位參加者不可重複配對'; end if;
+  else
+    if exists (
+      select 1 from public.draw_couples c
+      where c.participant_a in (new.participant_a,new.participant_b)
+         or c.participant_b in (new.participant_a,new.participant_b)
+    ) then raise exception '同一位參加者不可重複配對'; end if;
+  end if;
   return new;
 end $$;
-drop trigger if exists trg_unique_draw_couple_member on public.draw_couples;
-create trigger trg_unique_draw_couple_member before insert or update on public.draw_couples
-for each row execute function public.enforce_unique_draw_couple_member();
 
 -- Returns true only when every remaining participant can be assigned a distinct
 -- legal gift number. Backtracking always branches on the participant with fewest choices.
