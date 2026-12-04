@@ -313,7 +313,7 @@ returns json
 language plpgsql
 security definer
 set search_path=public
-as $
+as $$
 declare v_row public.draw_test_people;
 begin
   if p_client_id is null then raise exception '手機識別碼無效'; end if;
@@ -330,7 +330,7 @@ begin
   where gift_number=14 and client_id is null;
   if not found then raise exception '手機測試名額已被使用，請由管理員重置測試模式'; end if;
   return json_build_object('success',true,'display_name',trim(p_name),'submitted_gift',trim(p_gift));
-end $;
+end $$;
 
 drop function if exists public.test_mobile_click(uuid);
 create function public.test_mobile_click(p_client_id uuid)
@@ -338,7 +338,7 @@ returns integer
 language plpgsql
 security definer
 set search_path=public
-as $
+as $$
 declare v_count integer;
 begin
   if not exists(select 1 from public.draw_test_state where singleton=true and started and game_started) then
@@ -350,7 +350,7 @@ begin
   returning click_count into v_count;
   if not found then raise exception '找不到此手機的測試登記'; end if;
   return v_count;
-end $;
+end $$;
 
 drop function if exists public.test_mobile_status(uuid);
 create function public.test_mobile_status(p_client_id uuid)
@@ -358,7 +358,7 @@ returns json
 language plpgsql
 security definer
 set search_path=public
-as $
+as $$
 begin
   return json_build_object(
     'registered',exists(select 1 from public.draw_test_people where client_id=p_client_id and gift_number=14),
@@ -373,7 +373,7 @@ begin
     'started',(select started from public.draw_test_state where singleton=true),
     'completed',(select completed from public.draw_test_state where singleton=true)
   );
-end $;
+end $$;
 
 -- Enforce row-level security; browser roles have no direct table policies.
 alter table public.draw_test_people enable row level security;
