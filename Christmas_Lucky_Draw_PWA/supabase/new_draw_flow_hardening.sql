@@ -154,7 +154,11 @@ begin
  join public.participants b on b.id=c.participant_b;
 end $$;
 
-create or replace function public.admin_start_game(p_password text)
+-- PostgreSQL cannot change an existing function's return type via CREATE OR REPLACE.
+-- Drop only this RPC definition; no participant or gift data is affected.
+drop function if exists public.admin_start_game(text);
+
+create function public.admin_start_game(p_password text)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
 declare v_limit int;
 begin
