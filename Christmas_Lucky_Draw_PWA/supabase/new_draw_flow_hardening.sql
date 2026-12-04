@@ -268,6 +268,21 @@ begin
   raise exception '找不到可維持完整合法配對的籤號，已停止抽籤';
 end $$;
 
+
+create or replace function public.my_draw_status(p_participant_id uuid)
+returns json language plpgsql security definer set search_path=public as $
+declare v_rank integer; v_current integer; v_done boolean;
+begin
+ select ranking into v_rank from public.draw_game_results where participant_id=p_participant_id;
+ select ranking into v_current from public.draw_game_results g
+ where not exists(select 1 from public.draw_results d where d.participant_id=g.participant_id)
+ order by ranking limit 1;
+ select draw_finished into v_done from public.event_settings where id=true;
+ return json_build_object(
+   'can_draw',coalesce(v_rank=v_current,false) and not exists(select 1 from public.draw_results where participant_id=p_participant_id),
+   'my_rank',v_rank,'current_rank',v_current,'draw_finished',coalesce(v_done,false));
+end $;
+
 create or replace function public.admin_open_voting(p_password text)
 returns boolean language plpgsql security definer set search_path=public as $$
 begin
@@ -278,7 +293,7 @@ begin
 end $$;
 
 revoke all on function public.draw_can_complete(uuid[],integer[]),public.enforce_unique_draw_couple_member() from public;
-revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) from public;
-grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) to anon,authenticated;
+revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid) from public;
+grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid) to anon,authenticated;
 
 commit;
