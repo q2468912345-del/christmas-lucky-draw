@@ -95,7 +95,7 @@ end $$;
 -- Separate virtual-couple management; never touches production draw_couples.
 drop function if exists public.admin_test_set_couples(text,jsonb);
 create function public.admin_test_set_couples(p_password text,p_pairs jsonb)
-returns boolean language plpgsql security definer set search_path=public,extensions as $
+returns boolean language plpgsql security definer set search_path=public,extensions as $$
 declare
   v_pair jsonb;
   v_a uuid;
@@ -135,11 +135,11 @@ begin
     v_count := v_count + 1;
   end loop;
   return true;
-end $;
+end $$;
 
 drop function if exists public.admin_test_list_couples(text);
 create function public.admin_test_list_couples(p_password text)
-returns json language plpgsql security definer set search_path=public,extensions as $
+returns json language plpgsql security definer set search_path=public,extensions as $$
 begin
   if not coalesce(public.admin_check(p_password),false) then
     raise exception '管理員密碼錯誤';
@@ -148,12 +148,12 @@ begin
     'participant_a',c.participant_a,
     'participant_b',c.participant_b
   )) from public.draw_test_pairs c),'[]'::json);
-end $;
+end $$;
 
 
 drop function if exists public.admin_test_begin_game(text);
 create function public.admin_test_begin_game(p_password text)
-returns boolean language plpgsql security definer set search_path=public,extensions as $
+returns boolean language plpgsql security definer set search_path=public,extensions as $$
 begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
   if not exists(select 1 from public.draw_test_people) then raise exception '請先建立 14 位虛擬測試者'; end if;
@@ -161,11 +161,11 @@ begin
   update public.draw_test_people set click_count=0,ranking=null;
   update public.draw_test_state set game_started=true,completed=false where singleton=true;
   return true;
-end $;
+end $$;
 
 drop function if exists public.admin_test_close_game(text);
 create function public.admin_test_close_game(p_password text)
-returns boolean language plpgsql security definer set search_path=public,extensions as $
+returns boolean language plpgsql security definer set search_path=public,extensions as $$
 begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
   if not exists(select 1 from public.draw_test_state where singleton=true and game_started=true) then raise exception '虛擬小遊戲尚未開始'; end if;
@@ -176,7 +176,7 @@ begin
   update public.draw_test_people p set ranking=r.rn from ranked r where p.id=r.id;
   update public.draw_test_state set game_started=false where singleton=true;
   return true;
-end $;
+end $$;
 
 drop function if exists public.admin_test_snapshot(text);
 create function public.admin_test_snapshot(p_password text)
