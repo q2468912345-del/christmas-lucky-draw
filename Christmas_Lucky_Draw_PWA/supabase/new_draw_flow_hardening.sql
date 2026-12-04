@@ -139,6 +139,18 @@ begin
   return true;
 end $$;
 
+
+create or replace function public.admin_list_couples(p_password text)
+returns table(participant_a uuid,participant_b uuid,name_a text,name_b text)
+language plpgsql security definer set search_path=public as $
+begin
+ if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+ return query select c.participant_a,c.participant_b,a.display_name,b.display_name
+ from public.draw_couples c
+ join public.participants a on a.id=c.participant_a
+ join public.participants b on b.id=c.participant_b;
+end $;
+
 create or replace function public.admin_start_game(p_password text)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
 declare v_limit int;
@@ -266,7 +278,7 @@ begin
 end $$;
 
 revoke all on function public.draw_can_complete(uuid[],integer[]),public.enforce_unique_draw_couple_member() from public;
-revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) from public;
-grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) to anon,authenticated;
+revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) from public;
+grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) to anon,authenticated;
 
 commit;
