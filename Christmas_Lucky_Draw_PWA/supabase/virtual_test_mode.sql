@@ -121,8 +121,8 @@ begin
   return true;
 end $$;
 
-drop function if exists public.admin_test_reset_test_mode(text);
-create function public.admin_test_reset_test_mode(p_password text)
+drop function if exists public.admin_reset_test_mode(text);
+create function public.admin_reset_test_mode(p_password text)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
 begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
@@ -209,7 +209,7 @@ end $$;
 
 revoke all on public.draw_test_people,public.draw_test_pairs,public.draw_test_draws,public.draw_test_state from anon,authenticated;
 revoke all on function public.draw_test_can_complete(uuid[],integer[]) from public,anon,authenticated;
-revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_test_reset_test_mode(text),public.admin_test_run_draw(text) from public;
-grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_test_reset_test_mode(text),public.admin_test_run_draw(text) to anon,authenticated;
+revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text) from public;
+grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text) to anon,authenticated;
 
 commit;
