@@ -91,7 +91,7 @@ end $$;
 
 -- Registration records name + prepared gift only; draw_number remains NULL.
 create or replace function public.draw_number(p_name text,p_participant_id uuid,p_submitted_gift text)
-returns json language plpgsql security definer set search_path=public,extensions as $
+returns json language plpgsql security definer set search_path=public,extensions as $$
 declare v_limit integer; v_count integer; v_name text; v_gift text;
 begin
   perform pg_advisory_xact_lock(817263);
@@ -115,7 +115,7 @@ begin
   insert into public.participants(id,display_name,name_key,submitted_gift,draw_number)
   values(p_participant_id,v_name,lower(v_name),v_gift,null);
   return json_build_object('id',p_participant_id,'name',v_name,'gift',v_gift,'registered',true);
-end $;
+end $$;
 
 create or replace function public.admin_set_couples(p_password text,p_pairs jsonb)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
@@ -145,14 +145,14 @@ end $$;
 
 create or replace function public.admin_list_couples(p_password text)
 returns table(participant_a uuid,participant_b uuid,name_a text,name_b text)
-language plpgsql security definer set search_path=public as $
+language plpgsql security definer set search_path=public as $$
 begin
  if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
  return query select c.participant_a,c.participant_b,a.display_name,b.display_name
  from public.draw_couples c
  join public.participants a on a.id=c.participant_a
  join public.participants b on b.id=c.participant_b;
-end $;
+end $$;
 
 create or replace function public.admin_start_game(p_password text)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
@@ -274,7 +274,7 @@ end $$;
 
 
 create or replace function public.public_draw_phase()
-returns json language sql security definer set search_path=public as $
+returns json language sql security definer set search_path=public as $$
  select json_build_object(
   'game_started',game_started,'game_closed',game_closed,'ranking_confirmed',ranking_confirmed,
   'draw_started',draw_started,'draw_finished',draw_finished,'voting_open',voting_open,
@@ -283,7 +283,7 @@ returns json language sql security definer set search_path=public as $
 $;
 
 create or replace function public.my_draw_status(p_participant_id uuid)
-returns json language plpgsql security definer set search_path=public as $
+returns json language plpgsql security definer set search_path=public as $$
 declare v_rank integer; v_current integer; v_done boolean;
 begin
  select ranking into v_rank from public.draw_game_results where participant_id=p_participant_id;
@@ -294,7 +294,7 @@ begin
  return json_build_object(
    'can_draw',coalesce(v_rank=v_current,false) and not exists(select 1 from public.draw_results where participant_id=p_participant_id),
    'my_rank',v_rank,'current_rank',v_current,'draw_finished',coalesce(v_done,false));
-end $;
+end $$;
 
 create or replace function public.admin_open_voting(p_password text)
 returns boolean language plpgsql security definer set search_path=public as $$
