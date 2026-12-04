@@ -207,6 +207,12 @@ begin
   return json_build_object('success',true,'draw_count',14,'unique_gifts',14,'invalid_self_or_partner',v_bad,'results',v_results);
 end $$;
 
+-- Enforce row-level security; browser roles have no direct table policies.
+alter table public.draw_test_people enable row level security;
+alter table public.draw_test_pairs enable row level security;
+alter table public.draw_test_draws enable row level security;
+alter table public.draw_test_state enable row level security;
+
 revoke all on public.draw_test_people,public.draw_test_pairs,public.draw_test_draws,public.draw_test_state from anon,authenticated;
 revoke all on function public.draw_test_can_complete(uuid[],integer[]) from public,anon,authenticated;
 revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text) from public;
