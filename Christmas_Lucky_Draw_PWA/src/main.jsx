@@ -21,7 +21,6 @@ function MobileTestPage(){
  const register=async e=>{e.preventDefault();setBusy(true);setNotice('');try{await call('test_mobile_register',{p_client_id:clientId,p_name:name.trim(),p_gift:gift.trim()});await refresh();setNotice('手機測試登記完成')}catch(e){setNotice(e.message||String(e))}finally{setBusy(false)}};
  const click=async()=>{setBusy(true);setNotice('');try{const n=await call('test_mobile_click',{p_client_id:clientId});await refresh();setNotice('點擊已記錄：'+n+' 次')}catch(e){setNotice(e.message||String(e))}finally{setBusy(false)}};
  const p=status?.participant;
- if(window.location.hash==='#test')return <MobileTestPage/>;
  return <main className="shell">
   <header><div className="brand">CHRISTMAS ✦ 2026</div><h1>手機實測專區</h1><p>13 位虛擬測試者＋1 位手機實測者</p><div className="ornament">🎄　📱　🎁　❄️</div></header>
   {!supabase?<section className="panel">Supabase 尚未設定。</section>:!status?.registered?
@@ -76,6 +75,7 @@ function App(){
  async function runTestDraw(){await act(async()=>{const result=await call('admin_test_run_draw',{p_password:password});setTestResult(result);const snap=await call('admin_test_snapshot',{p_password:password});setTestRows(snap.participants||[]);setTestCouplePairs(snap.couples||[]);setTestGameStarted(!!snap.game_started);setNotice('虛擬抽籤測試完成：14 人、14 份不同禮物，未抽到本人或伴侶')})}
  async function resetTest(){await act(async()=>{await call('admin_reset_test_mode',{p_password:password});setTestRows([]);setTestCouplePairs([]);setTestGameStarted(false);setTestMode(false);setTestResult(null);setNotice('測試資料已清除；正式資料不受影響')})}
  async function copy(){await navigator.clipboard.writeText(location.href);setNotice('活動連結已複製')}
+ if(window.location.hash==='#test')return <MobileTestPage/>;
  return <main className="shell">
  <header><div className="snow"><Snowflake/><Snowflake/><Snowflake/></div><div className="brand">CHRISTMAS ✦ 2026</div><h1>聖誕幸運抽籤</h1><p>登記・小遊戲・依排名逐人抽籤</p><div className="ornament">🎄　🎁　❄️　🎅　❄️　🎁</div></header>
  {!supabase?<section className="panel">Supabase 尚未設定。</section>:<>
