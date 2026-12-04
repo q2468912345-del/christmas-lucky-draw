@@ -27,7 +27,7 @@ begin
   end if;
   if exists (
     select 1 from public.draw_couples c
-    where c.id <> coalesce(new.id, c.id)
+    where (tg_op <> 'UPDATE' or (c.participant_a,c.participant_b) is distinct from (old.participant_a,old.participant_b))
       and (c.participant_a in (new.participant_a,new.participant_b)
         or c.participant_b in (new.participant_a,new.participant_b)
         or new.participant_a in (c.participant_a,c.participant_b)
@@ -84,6 +84,35 @@ begin
   end loop;
   return false;
 end $$;
+
+
+-- Registration records name + prepared gift only; draw_number remains NULL.
+create or replace function public.draw_number(p_name text,p_participant_id uuid,p_submitted_gift text)
+returns json language plpgsql security definer set search_path=public,extensions as $
+declare v_limit integer; v_count integer; v_name text; v_gift text;
+begin
+  perform pg_advisory_xact_lock(817263);
+  select participant_limit into v_limit from public.event_settings where id=true;
+  if exists(select 1 from public.event_settings where id=true and registration_closed) then
+    raise exception '登記已截止';
+  end if;
+  v_name:=trim(coalesce(p_name,''));
+  v_gift:=trim(coalesce(p_submitted_gift,''));
+  if v_name='' or v_gift='' then raise exception '姓名與禮物名稱不可空白'; end if;
+  if exists(select 1 from public.participants where id=p_participant_id) then
+    update public.participants set display_name=v_name,submitted_gift=v_gift
+      where id=p_participant_id and draw_number is null;
+    return json_build_object('id',p_participant_id,'name',v_name,'gift',v_gift,'registered',true);
+  end if;
+  select count(*) into v_count from public.participants;
+  if v_count>=v_limit then raise exception '登記名額已滿'; end if;
+  if exists(select 1 from public.participants where name_key=lower(v_name)) then
+    raise exception '此姓名已登記';
+  end if;
+  insert into public.participants(id,display_name,name_key,submitted_gift,draw_number)
+  values(p_participant_id,v_name,lower(v_name),v_gift,null);
+  return json_build_object('id',p_participant_id,'name',v_name,'gift',v_gift,'registered',true);
+end $;
 
 create or replace function public.admin_set_couples(p_password text,p_pairs jsonb)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
@@ -237,7 +266,7 @@ begin
 end $$;
 
 revoke all on function public.draw_can_complete(uuid[],integer[]),public.enforce_unique_draw_couple_member() from public;
-revoke all on function public.admin_set_couples(text,jsonb),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) from public;
-grant execute on function public.admin_set_couples(text,jsonb),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) to anon,authenticated;
+revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) from public;
+grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text) to anon,authenticated;
 
 commit;
