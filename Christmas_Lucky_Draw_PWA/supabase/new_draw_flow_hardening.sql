@@ -269,6 +269,16 @@ begin
 end $$;
 
 
+
+create or replace function public.public_draw_phase()
+returns json language sql security definer set search_path=public as $
+ select json_build_object(
+  'game_started',game_started,'game_closed',game_closed,'ranking_confirmed',ranking_confirmed,
+  'draw_started',draw_started,'draw_finished',draw_finished,'voting_open',voting_open,
+  'seconds_left',case when game_deadline is null then 0 else greatest(0,ceil(extract(epoch from (game_deadline-now())))::integer) end
+ ) from public.event_settings where id=true;
+$;
+
 create or replace function public.my_draw_status(p_participant_id uuid)
 returns json language plpgsql security definer set search_path=public as $
 declare v_rank integer; v_current integer; v_done boolean;
@@ -293,7 +303,7 @@ begin
 end $$;
 
 revoke all on function public.draw_can_complete(uuid[],integer[]),public.enforce_unique_draw_couple_member() from public;
-revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid) from public;
-grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid) to anon,authenticated;
+revoke all on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid),public.public_draw_phase() from public;
+grant execute on function public.draw_number(text,uuid,text),public.admin_set_couples(text,jsonb),public.admin_list_couples(text),public.admin_start_game(text),public.submit_game_click(uuid),public.admin_close_game(text),public.admin_ranking(text),public.admin_set_ranking(text,uuid,integer),public.admin_confirm_ranking(text),public.draw_next(uuid),public.admin_open_voting(text),public.my_draw_status(uuid),public.public_draw_phase() to anon,authenticated;
 
 commit;
