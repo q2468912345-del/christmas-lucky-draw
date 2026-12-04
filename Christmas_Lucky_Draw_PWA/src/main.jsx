@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
-import {Gift,Snowflake,Users,LockKeyhole,Copy,LogOut,CheckCircle2,Gamepad2,RefreshCw} from 'lucide-react';
+import {Gift,Snowflake,Users,LockKeyhole,Copy,LogOut,CheckCircle2,Gamepad2,RefreshCw,Eye,EyeOff} from 'lucide-react';
 import './style.css';
 
 const URL=import.meta.env.VITE_SUPABASE_URL,KEY=import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -48,6 +48,7 @@ function MobileTestPage(){
 
 function App(){
  const [name,setName]=useState(''),[gift,setGift]=useState(''),[mine,setMine]=useState(saved());
+ const [showOwnGift,setShowOwnGift]=useState(true);
  const [password,setPassword]=useState(''),[admin,setAdmin]=useState(false),[adminOpen,setAdminOpen]=useState(false);
  const [rows,setRows]=useState([]),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[clicks,setClicks]=useState(0);
  const [testRows,setTestRows]=useState([]),[testMode,setTestMode]=useState(false),[testResult,setTestResult]=useState(null),[testGameStarted,setTestGameStarted]=useState(false);
@@ -79,7 +80,7 @@ function App(){
  return <main className="shell">
  <header><div className="snow"><Snowflake/><Snowflake/><Snowflake/></div><div className="brand">CHRISTMAS ✦ 2026</div><h1>聖誕幸運抽籤</h1><p>登記・小遊戲・依排名逐人抽籤</p><div className="ornament">🎄　🎁　❄️　🎅　❄️　🎁</div></header>
  {!supabase?<section className="panel">Supabase 尚未設定。</section>:<>
- {!mine?<form className="panel" onSubmit={register}><div className="section-title"><Gift/><h2>登記姓名與準備的禮物</h2></div><label>姓名</label><input value={name} onChange={e=>setName(e.target.value)} required maxLength="40" placeholder="請輸入姓名"/><label>你準備的禮物</label><input value={gift} onChange={e=>setGift(e.target.value)} required maxLength="100" placeholder="請輸入禮物名稱"/><button className="primary" disabled={busy}>完成登記（不抽號碼）</button><p className="hint">登記完成不會分配號碼，也不會公開參加者清單。</p></form>:<section className="panel result"><div>REGISTRATION COMPLETE</div><h2>{mine.name}，已完成登記</h2><p>你的禮物：{mine.gift}</p><p className="hint">登記階段不分配號碼。請等待管理員開啟小遊戲。</p>{mine.result?<div className="big-number">{String(mine.result).padStart(2,'0')}</div>:phase?.game_started&&!phase?.game_closed&&phase?.seconds_left>0?<><div className="big-number">{phase.seconds_left}</div><p>小遊戲進行中，剩餘秒數</p><button className="primary" onClick={clickGame} disabled={busy}><Gamepad2/> 點擊累計（目前 {clicks} 次）</button></>:<p className="hint">{phase?.game_closed?'小遊戲已結束，等待管理員確認排名。':'等待管理員開啟 30 秒小遊戲。'}</p>}{!mine.result&&drawStatus?.can_draw&&<button className="primary" onClick={drawGift} disabled={busy}>輪到我了，抽取禮物</button>}{!mine.result&&!drawStatus?.can_draw&&<p className="hint">{drawStatus?.my_rank?`你的順位：${drawStatus.my_rank}，請等待前一位完成抽籤。`:'等待管理員確認排名並開始抽籤。'}</p>}{mine.result&&<p>抽中：{mine.giftName||('第 '+mine.result+' 號')}</p>}</section>}
+ {!mine?<form className="panel" onSubmit={register}><div className="section-title"><Gift/><h2>登記姓名與準備的禮物</h2></div><label>姓名</label><input value={name} onChange={e=>setName(e.target.value)} required maxLength="40" placeholder="請輸入姓名"/><label>你準備的禮物</label><input value={gift} onChange={e=>setGift(e.target.value)} required maxLength="100" placeholder="請輸入禮物名稱"/><button className="primary" disabled={busy}>完成登記（不抽號碼）</button><p className="hint">登記完成不會分配號碼，也不會公開參加者清單。</p></form>:<section className="panel result"><div>REGISTRATION COMPLETE</div><h2>{mine.name}，已完成登記</h2><p className="own-gift">你的禮物：<span>{showOwnGift?mine.gift:'••••••'}</span><button type="button" className="gift-visibility" onClick={()=>setShowOwnGift(v=>!v)} aria-label={showOwnGift?'隱藏禮物':'顯示禮物'} title={showOwnGift?'隱藏禮物':'顯示禮物'}>{showOwnGift?<Eye size={19}/>:<EyeOff size={19}/>}</button></p>{mine.result?<div className="big-number">{String(mine.result).padStart(2,'0')}</div>:phase?.game_started&&!phase?.game_closed&&phase?.seconds_left>0?<><div className="big-number">{phase.seconds_left}</div><p>小遊戲進行中，剩餘秒數</p><button className="primary" onClick={clickGame} disabled={busy}><Gamepad2/> 點擊累計（目前 {clicks} 次）</button></> :null}{!mine.result&&drawStatus?.can_draw&&<button className="primary" onClick={drawGift} disabled={busy}>輪到我了，抽取禮物</button>}{!mine.result&&!drawStatus?.can_draw&&<p className="hint">{drawStatus?.my_rank?`你的順位：${drawStatus.my_rank}，請等待前一位完成抽籤。` :''}</p>}{mine.result&&<p>抽中：{mine.giftName||('第 '+mine.result+' 號')}</p>}</section>}
  </>}
  <footer><button className="ghost" onClick={copy}><Copy size={16}/> 複製活動連結</button><button className="ghost" onClick={()=>setAdminOpen(v=>!v)}><LockKeyhole size={16}/> 管理員模式</button></footer>
  {adminOpen&&<section className="panel admin"><div className="section-title"><LockKeyhole/><h2>管理員後台</h2></div>{!admin?<><label>管理員密碼</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="輸入管理員密碼"/><button className="primary" onClick={login} disabled={busy}>登入</button></>:<>
