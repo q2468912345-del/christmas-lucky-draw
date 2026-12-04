@@ -384,6 +384,6 @@ revoke all on public.draw_test_people,public.draw_test_pairs,public.draw_test_dr
 revoke all on function public.draw_test_can_complete(uuid[],integer[]) from public,anon,authenticated;
 revoke all on function public.test_mobile_register(uuid,text,text),public.test_mobile_click(uuid),public.test_mobile_status(uuid) from public;
 revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text),public.admin_test_begin_game(text),public.admin_test_close_game(text) from public;
-grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text),public.admin_test_begin_game(text),public.admin_test_close_game(text) to anon,authenticated;
+grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text),public.admin_test_begin_game(text),public.admin_test_close_game(text),public.test_mobile_register(uuid,text,text),public.test_mobile_click(uuid),public.test_mobile_status(uuid) to anon,authenticated;
 
 commit;
