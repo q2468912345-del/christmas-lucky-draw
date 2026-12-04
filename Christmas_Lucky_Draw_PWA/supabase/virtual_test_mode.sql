@@ -76,9 +76,9 @@ returns boolean language plpgsql security definer set search_path=public,extensi
 declare i integer; v_id uuid;
 begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
-  delete from public.draw_test_draws;
-  delete from public.draw_test_pairs;
-  delete from public.draw_test_people;
+  delete from public.draw_test_draws where true;
+  delete from public.draw_test_pairs where true;
+  delete from public.draw_test_people where true;
   for i in 1..14 loop
     v_id:=('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid;
     insert into public.draw_test_people(id,display_name,submitted_gift,click_count,ranking,gift_number)
@@ -126,9 +126,9 @@ create function public.admin_reset_test_mode(p_password text)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
 begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
-  delete from public.draw_test_draws;
-  delete from public.draw_test_pairs;
-  delete from public.draw_test_people;
+  delete from public.draw_test_draws where true;
+  delete from public.draw_test_pairs where true;
+  delete from public.draw_test_people where true;
   update public.draw_test_state set started=false,completed=false where singleton=true;
   return true;
 end $$;
@@ -149,7 +149,7 @@ begin
   perform pg_advisory_xact_lock(817269);
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
   if not exists(select 1 from public.draw_test_state where singleton=true and started) then raise exception '請先建立虛擬測試者'; end if;
-  delete from public.draw_test_draws;
+  delete from public.draw_test_draws where true;
 
   for v_person in select id from public.draw_test_people order by ranking loop
     if exists(select 1 from public.draw_test_draws where participant_id=v_person) then continue; end if;
