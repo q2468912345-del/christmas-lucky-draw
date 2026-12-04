@@ -52,7 +52,7 @@ function App(){
  <div className="admin-list">{rows.map((r,i)=><div className="admin-person" key={r.participant_id}><b>{r.display_name}｜{r.click_count} 次</b><label>排名（可手動調整）</label><input type="number" min="1" max="14" defaultValue={r.ranking||i+1} onBlur={e=>adminAction('admin_set_ranking',{p_participant_id:r.participant_id,p_ranking:Number(e.target.value)})}/></div>)}</div>
  <button className="primary" onClick={()=>adminAction('admin_confirm_ranking')} disabled={busy}>確認排名並建立抽籤順序</button>
  <button className="primary" onClick={()=>adminAction('admin_open_voting')} disabled={busy}>全部抽完後開放投票</button>
- <div className="reset-box"><h3>獨立虛擬測試模式</h3><p className="hint">測試資料與正式參加者資料分開。</p><button className="primary" onClick={loadTest} disabled={busy}>建立 14 位虛擬測試者</button><button className="primary" onClick={runTestDraw} disabled={busy||!testMode}>執行 14 人完整抽籤測試</button><button className="danger" onClick={resetTest} disabled={busy}>Reset 測試資料</button>{testResult&&<p className="hint">測試結果：{testResult.draw_count}/14 人完成｜不同禮物 {testResult.unique_gifts}/14｜本人／伴侶違規 {testResult.invalid_self_or_partner}</p>}{testMode&&<div className="admin-list">{testRows.map(p=><div className="admin-person" key={p.id}><b>{p.display_name}</b><span>{p.submitted_gift}</span><small>點擊 {p.click_count||0} 次｜排名 {p.ranking||'未設定'}</small></div>)}</div>}</div>
+ 
  <button className="ghost" onClick={()=>{setAdmin(false);setPassword('')}}><LogOut size={16}/> 登出</button>
  </>}</section>}
  {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
