@@ -31,6 +31,7 @@ create table if not exists public.draw_test_state (
 );
 alter table public.draw_test_state add column if not exists game_started boolean not null default false;
 alter table public.draw_test_people add column if not exists client_id uuid;
+alter table public.draw_test_people alter column ranking drop not null;
 create unique index if not exists draw_test_people_client_id_uidx on public.draw_test_people(client_id) where client_id is not null;
 insert into public.draw_test_state(singleton) values(true) on conflict(singleton) do nothing;
 
