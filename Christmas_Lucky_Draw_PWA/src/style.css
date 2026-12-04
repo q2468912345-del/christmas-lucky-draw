@@ -75,3 +75,5 @@
 @media(max-width:480px){.winner-reveal-overlay{padding:12px 8px}.winner-podium{gap:5px;margin-top:20px}.winner-place{padding:12px 4px 0;border-radius:13px 13px 4px 4px}.winner-place-1{height:310px}.winner-place-2{height:250px}.winner-place-3{height:225px}.winner-place span{font-size:10px}.winner-place strong{font-size:14px}.winner-place b{font-size:12px}.winner-rank{font-size:12px}.winner-kicker{letter-spacing:3px}}
 @media(max-height:650px){.winner-place-1{height:250px}.winner-place-2{height:205px}.winner-place-3{height:180px}.winner-stage-wrap h1{font-size:26px}.winner-congrats{margin:12px 0}}
 @media(prefers-reduced-motion:reduce){.winner-reveal-overlay *{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+.own-gift{display:flex;align-items:center;justify-content:center;gap:8px}.gift-visibility{display:inline-flex;align-items:center;justify-content:center;padding:5px;border:0;background:transparent;color:#28714d;cursor:pointer;border-radius:8px}.gift-visibility:hover{background:#e7efe7}
