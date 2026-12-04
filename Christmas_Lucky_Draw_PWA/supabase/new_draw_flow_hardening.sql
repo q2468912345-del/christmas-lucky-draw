@@ -280,7 +280,7 @@ returns json language sql security definer set search_path=public as $$
   'draw_started',draw_started,'draw_finished',draw_finished,'voting_open',voting_open,
   'seconds_left',case when game_deadline is null then 0 else greatest(0,ceil(extract(epoch from (game_deadline-now())))::integer) end
  ) from public.event_settings where id=true;
-$;
+$$;
 
 create or replace function public.my_draw_status(p_participant_id uuid)
 returns json language plpgsql security definer set search_path=public as $$
