@@ -17,7 +17,7 @@ function App(){
  const [testRows,setTestRows]=useState([]),[testMode,setTestMode]=useState(false);
  const [coupleA,setCoupleA]=useState(''),[coupleB,setCoupleB]=useState(''),[couplePairs,setCouplePairs]=useState([]);
  const call=async(fn,args={})=>{const {data,error}=await supabase.rpc(fn,args);if(error)throw error;return data};
- const refresh=async()=>{if(!supabase)return;try{if(admin){const r=await call('admin_ranking',{p_password:password});setRows(r||[])} }catch(e){setNotice(e.message)}};
+ const refresh=async()=>{if(!supabase)return;try{if(admin){const r=await call('admin_ranking',{p_password:password});setRows(r||[]);const cp=await call('admin_list_couples',{p_password:password});setCouplePairs((cp||[]).map(x=>({participant_a:x.participant_a,participant_b:x.participant_b})))} }catch(e){setNotice(e.message)}};
  useEffect(()=>{if(admin)refresh()},[admin]);
  const act=async fn=>{setBusy(true);setNotice('');try{await fn()}catch(e){setNotice(e.message||String(e))}finally{setBusy(false)}};
  async function register(e){e.preventDefault();await act(async()=>{const d=await call('draw_number',{p_name:name.trim(),p_participant_id:pid,p_submitted_gift:gift.trim()});const x={id:pid,name:d.name||name.trim(),gift:d.gift||gift.trim()};localStorage.setItem(STATE_KEY,JSON.stringify(x));setMine(x);setNotice('登記完成。尚未分配抽籤號碼。')})}
