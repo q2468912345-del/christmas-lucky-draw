@@ -15,6 +15,7 @@ function App(){
  const [password,setPassword]=useState(''),[admin,setAdmin]=useState(false),[adminOpen,setAdminOpen]=useState(false);
  const [rows,setRows]=useState([]),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[clicks,setClicks]=useState(0);
  const [testRows,setTestRows]=useState([]),[testMode,setTestMode]=useState(false);
+ const [coupleA,setCoupleA]=useState(''),[coupleB,setCoupleB]=useState(''),[couplePairs,setCouplePairs]=useState([]);
  const call=async(fn,args={})=>{const {data,error}=await supabase.rpc(fn,args);if(error)throw error;return data};
  const refresh=async()=>{if(!supabase)return;try{if(admin){const r=await call('admin_ranking',{p_password:password});setRows(r||[])} }catch(e){setNotice(e.message)}};
  useEffect(()=>{if(admin)refresh()},[admin]);
@@ -24,6 +25,8 @@ function App(){
  async function drawGift(){await act(async()=>{const d=await call('draw_next',{p_participant_id:pid});setMine({...mine,result:d.gift_number,giftName:d.gift_name});localStorage.setItem(STATE_KEY,JSON.stringify({...mine,result:d.gift_number,giftName:d.gift_name}));setNotice('抽籤完成')})}
  async function login(){await act(async()=>{const ok=await call('admin_check',{p_password:password});if(!ok)throw Error('管理員密碼錯誤');setAdmin(true);setNotice('管理員登入成功')})}
  async function adminAction(fn,args={}){await act(async()=>{await call(fn,{p_password:password,...args});await refresh();setNotice('操作完成')})}
+ async function saveCouples(){await act(async()=>{const pairs=[...couplePairs];if(coupleA&&coupleB){if(coupleA===coupleB)throw Error('不可選擇同一人');pairs.push({participant_a:coupleA,participant_b:coupleB})}await call('admin_set_couples',{p_password:password,p_pairs:pairs});setCouplePairs(pairs);setCoupleA('');setCoupleB('');setNotice('情侶配對已儲存；小遊戲開始後會鎖定')})}
+ function removeCouple(i){setCouplePairs(p=>p.filter((_,n)=>n!==i))}
  async function loadTest(){await act(async()=>{await call('admin_test_start',{p_password:password});const d=await call('admin_test_snapshot',{p_password:password});setTestRows(d.participants||[]);setTestMode(true);setNotice('已建立獨立虛擬測試資料')})}
  async function resetTest(){await act(async()=>{await call('admin_reset_test_mode',{p_password:password});setTestRows([]);setTestMode(false);setNotice('測試資料已清除；正式資料不受影響')})}
  async function copy(){await navigator.clipboard.writeText(location.href);setNotice('活動連結已複製')}
@@ -35,7 +38,7 @@ function App(){
  <footer><button className="ghost" onClick={copy}><Copy size={16}/> 複製活動連結</button><button className="ghost" onClick={()=>setAdminOpen(v=>!v)}><LockKeyhole size={16}/> 管理員模式</button></footer>
  {adminOpen&&<section className="panel admin"><div className="section-title"><LockKeyhole/><h2>管理員後台</h2></div>{!admin?<><label>管理員密碼</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="輸入管理員密碼"/><button className="primary" onClick={login} disabled={busy}>登入</button></>:<>
  <p className="hint">管理流程：登記完成 → 開啟小遊戲 → 結束遊戲 → 調整排名 → 確認排名 → 逐人抽籤 → 全部完成後開放投票。</p>
- <button className="primary" onClick={()=>adminAction('admin_start_game')} disabled={busy}>全數登記完畢，開啟小遊戲</button>
+ <div className="reset-box"><h3>情侶配對設定（最多 7 對）</h3><p className="hint">配對只供抽籤排除本人及伴侶禮物使用；小遊戲開始後鎖定。</p><div className="admin-list">{couplePairs.map((p,i)=><div className="admin-person" key={i}><b>{rows.find(x=>x.participant_id===p.participant_a)?.display_name||p.participant_a} ❤️ {rows.find(x=>x.participant_id===p.participant_b)?.display_name||p.participant_b}</b><button className="danger" onClick={()=>removeCouple(i)} disabled={busy}>移除此配對</button></div>)}</div><label>配對 A</label><select value={coupleA} onChange={e=>setCoupleA(e.target.value)}><option value="">選擇參加者</option>{rows.map(p=><option key={p.participant_id} value={p.participant_id}>{p.display_name}</option>)}</select><label>配對 B</label><select value={coupleB} onChange={e=>setCoupleB(e.target.value)}><option value="">選擇參加者</option>{rows.map(p=><option key={p.participant_id} value={p.participant_id}>{p.display_name}</option>)}</select><button className="primary" onClick={saveCouples} disabled={busy||!coupleA||!coupleB}>儲存情侶配對</button><button className="ghost" onClick={saveCouples} disabled={busy}>套用目前配對設定</button></div><button className="primary" onClick={()=>adminAction('admin_start_game')} disabled={busy}>全數登記完畢，開啟小遊戲</button>
  <button className="primary" onClick={()=>adminAction('admin_close_game')} disabled={busy}>結束小遊戲</button>
  <button className="ghost" onClick={refresh} disabled={busy}><RefreshCw size={15}/> 重新讀取排名</button>
  <div className="admin-list">{rows.map((r,i)=><div className="admin-person" key={r.participant_id}><b>{r.display_name}｜{r.click_count} 次</b><label>排名（可手動調整）</label><input type="number" min="1" max="14" defaultValue={r.ranking||i+1} onBlur={e=>adminAction('admin_set_ranking',{p_participant_id:r.participant_id,p_ranking:Number(e.target.value)})}/></div>)}</div>
