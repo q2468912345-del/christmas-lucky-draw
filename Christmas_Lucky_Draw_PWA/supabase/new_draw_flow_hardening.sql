@@ -218,7 +218,10 @@ begin
   return true;
 end $$;
 
-create or replace function public.admin_confirm_ranking(p_password text)
+-- Drop the prior RPC because its OUT/return type differs.
+drop function if exists public.admin_confirm_ranking(text);
+
+create function public.admin_confirm_ranking(p_password text)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
 declare v_limit int;
 begin
