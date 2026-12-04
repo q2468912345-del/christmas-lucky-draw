@@ -7,7 +7,7 @@ create table if not exists public.draw_test_people (
   display_name text not null,
   submitted_gift text not null,
   click_count integer not null default 0,
-  ranking integer not null unique,
+  ranking integer unique,
   gift_number integer not null unique
 );
 create table if not exists public.draw_test_pairs (
@@ -24,9 +24,11 @@ create table if not exists public.draw_test_draws (
 create table if not exists public.draw_test_state (
   singleton boolean primary key default true check(singleton),
   started boolean not null default false,
+  game_started boolean not null default false,
   completed boolean not null default false,
   created_at timestamptz not null default now()
 );
+alter table public.draw_test_state add column if not exists game_started boolean not null default false;
 insert into public.draw_test_state(singleton) values(true) on conflict(singleton) do nothing;
 
 create or replace function public.draw_test_can_complete(p_people uuid[],p_gifts integer[])
@@ -82,13 +84,13 @@ begin
   for i in 1..14 loop
     v_id:=('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid;
     insert into public.draw_test_people(id,display_name,submitted_gift,click_count,ranking,gift_number)
-    values(v_id,'測試者 '||lpad(i::text,2,'0'),'虛擬禮物 '||lpad(i::text,2,'0'),(15-i)*10,i,i);
+    values(v_id,'測試者 '||lpad(i::text,2,'0'),'虛擬禮物 '||lpad(i::text,2,'0'),0,null,i);
   end loop;
   -- Two default couples for exercising both exclusions.
   insert into public.draw_test_pairs values
     ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'),
     ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004');
-  update public.draw_test_state set started=true,completed=false,created_at=now() where singleton=true;
+  update public.draw_test_state set started=true,game_started=false,completed=false,created_at=now() where singleton=true;
   return true;
 end $$;
 
@@ -151,6 +153,34 @@ begin
   )) from public.draw_test_pairs c),'[]'::json);
 end $;
 
+
+drop function if exists public.admin_test_begin_game(text);
+create function public.admin_test_begin_game(p_password text)
+returns boolean language plpgsql security definer set search_path=public,extensions as $
+begin
+  if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+  if not exists(select 1 from public.draw_test_people) then raise exception '請先建立 14 位虛擬測試者'; end if;
+  if exists(select 1 from public.draw_test_draws) then raise exception '已執行抽籤，請先 Reset'; end if;
+  update public.draw_test_people set click_count=0,ranking=null;
+  update public.draw_test_state set game_started=true,completed=false where singleton=true;
+  return true;
+end $;
+
+drop function if exists public.admin_test_close_game(text);
+create function public.admin_test_close_game(p_password text)
+returns boolean language plpgsql security definer set search_path=public,extensions as $
+begin
+  if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+  if not exists(select 1 from public.draw_test_state where singleton=true and game_started=true) then raise exception '虛擬小遊戲尚未開始'; end if;
+  with ranked as (
+    select id,row_number() over(order by click_count desc,id) as rn
+    from public.draw_test_people
+  )
+  update public.draw_test_people p set ranking=r.rn from ranked r where p.id=r.id;
+  update public.draw_test_state set game_started=false where singleton=true;
+  return true;
+end $;
+
 drop function if exists public.admin_test_snapshot(text);
 create function public.admin_test_snapshot(p_password text)
 returns json language plpgsql security definer set search_path=public,extensions as $$
@@ -165,7 +195,8 @@ begin
     ) order by p.ranking),'[]'::json) from public.draw_test_people p),
     'couples',(select coalesce(json_agg(json_build_object('participant_a',participant_a,'participant_b',participant_b)),'[]'::json) from public.draw_test_pairs),
     'draw_count',(select count(*) from public.draw_test_draws),
-    'completed',(select completed from public.draw_test_state where singleton=true)
+    'completed',(select completed from public.draw_test_state where singleton=true),
+    'game_started',(select game_started from public.draw_test_state where singleton=true)
   );
 end $$;
 
@@ -174,6 +205,7 @@ create function public.admin_test_set_clicks(p_password text,p_participant_id uu
 returns boolean language plpgsql security definer set search_path=public as $$
 begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
+  if not exists(select 1 from public.draw_test_state where singleton=true and game_started=true) then raise exception '請先開始虛擬小遊戲'; end if;
   if p_click_count<0 then raise exception '點擊次數不可小於 0'; end if;
   update public.draw_test_people set click_count=p_click_count where id=p_participant_id;
   if not found then raise exception '找不到虛擬測試者'; end if;
@@ -188,7 +220,7 @@ begin
   delete from public.draw_test_draws where true;
   delete from public.draw_test_pairs where true;
   delete from public.draw_test_people where true;
-  update public.draw_test_state set started=false,completed=false where singleton=true;
+  update public.draw_test_state set started=false,game_started=false,completed=false where singleton=true;
   return true;
 end $$;
 
@@ -207,7 +239,8 @@ declare
 begin
   perform pg_advisory_xact_lock(817269);
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
-  if not exists(select 1 from public.draw_test_state where singleton=true and started) then raise exception '請先建立虛擬測試者'; end if;
+  if not exists(select 1 from public.draw_test_state where singleton=true and started and not game_started) then raise exception '請先建立虛擬測試者並結束虛擬小遊戲'; end if;
+  if exists(select 1 from public.draw_test_people where ranking is null) then raise exception '請先結束虛擬小遊戲並產生排名'; end if;
   delete from public.draw_test_draws where true;
 
   for v_person in select id from public.draw_test_people order by ranking loop
@@ -274,7 +307,7 @@ alter table public.draw_test_state enable row level security;
 
 revoke all on public.draw_test_people,public.draw_test_pairs,public.draw_test_draws,public.draw_test_state from anon,authenticated;
 revoke all on function public.draw_test_can_complete(uuid[],integer[]) from public,anon,authenticated;
-revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text) from public;
-grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text) to anon,authenticated;
+revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text),public.admin_test_begin_game(text),public.admin_test_close_game(text) from public;
+grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text),public.admin_test_begin_game(text),public.admin_test_close_game(text) to anon,authenticated;
 
 commit;
