@@ -1,4 +1,4 @@
--- Isolated 14-person virtual draw test harness.
+-- Isolated test harness: 13 virtual people + 1 real mobile test slot.
 -- Does not read, update, or delete real participants, couples, draw results, or gifts.
 begin;
 
@@ -8,7 +8,8 @@ create table if not exists public.draw_test_people (
   submitted_gift text not null,
   click_count integer not null default 0,
   ranking integer unique,
-  gift_number integer not null unique
+  gift_number integer not null unique,
+  client_id uuid unique
 );
 create table if not exists public.draw_test_pairs (
   participant_a uuid not null references public.draw_test_people(id) on delete cascade,
@@ -29,6 +30,8 @@ create table if not exists public.draw_test_state (
   created_at timestamptz not null default now()
 );
 alter table public.draw_test_state add column if not exists game_started boolean not null default false;
+alter table public.draw_test_people add column if not exists client_id uuid;
+create unique index if not exists draw_test_people_client_id_uidx on public.draw_test_people(client_id) where client_id is not null;
 insert into public.draw_test_state(singleton) values(true) on conflict(singleton) do nothing;
 
 create or replace function public.draw_test_can_complete(p_people uuid[],p_gifts integer[])
@@ -81,11 +84,14 @@ begin
   delete from public.draw_test_draws where true;
   delete from public.draw_test_pairs where true;
   delete from public.draw_test_people where true;
-  for i in 1..14 loop
+  for i in 1..13 loop
     v_id:=('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid;
     insert into public.draw_test_people(id,display_name,submitted_gift,click_count,ranking,gift_number)
     values(v_id,'測試者 '||lpad(i::text,2,'0'),'虛擬禮物 '||lpad(i::text,2,'0'),0,null,i);
   end loop;
+  -- Gift slot 14 is reserved for one real phone joining through #test.
+  insert into public.draw_test_people(id,display_name,submitted_gift,click_count,ranking,gift_number,client_id)
+  values('00000000-0000-4000-8000-000000000014'::uuid,'手機測試名額（待加入）','待手機填寫',0,null,14,null);
   -- Start with no couples so the administrator can choose any A/B pair.
   update public.draw_test_state set started=true,game_started=false,completed=false,created_at=now() where singleton=true;
   return true;
@@ -156,7 +162,8 @@ create function public.admin_test_begin_game(p_password text)
 returns boolean language plpgsql security definer set search_path=public,extensions as $$
 begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
-  if not exists(select 1 from public.draw_test_people) then raise exception '請先建立 14 位虛擬測試者'; end if;
+  if not exists(select 1 from public.draw_test_people where client_id is not null) then raise exception '請先讓手機加入測試名額，再開始小遊戲'; end if;
+  if (select count(*) from public.draw_test_people)<>14 then raise exception '測試名額資料不完整'; end if;
   if exists(select 1 from public.draw_test_draws) then raise exception '已執行抽籤，請先 Reset'; end if;
   update public.draw_test_people set click_count=0,ranking=null;
   update public.draw_test_state set game_started=true,completed=false where singleton=true;
@@ -185,7 +192,7 @@ begin
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
   return json_build_object(
     'participants',(select coalesce(json_agg(json_build_object(
-      'id',p.id,'display_name',p.display_name,'submitted_gift',p.submitted_gift,
+      'id',p.id,'client_id',p.client_id,'is_mobile',p.client_id is not null,'display_name',p.display_name,'submitted_gift',p.submitted_gift,
       'click_count',p.click_count,'ranking',p.ranking,
       'gift_number',p.gift_number,
       'drawn_gift_number',(select d.gift_number from public.draw_test_draws d where d.participant_id=p.id)
@@ -237,6 +244,7 @@ begin
   perform pg_advisory_xact_lock(817269);
   if not coalesce(public.admin_check(p_password),false) then raise exception '管理員密碼錯誤'; end if;
   if not exists(select 1 from public.draw_test_state where singleton=true and started and not game_started) then raise exception '請先建立虛擬測試者並結束虛擬小遊戲'; end if;
+  if exists(select 1 from public.draw_test_people where client_id is null) then raise exception '手機尚未加入測試名額'; end if;
   if exists(select 1 from public.draw_test_people where ranking is null) then raise exception '請先結束虛擬小遊戲並產生排名'; end if;
   delete from public.draw_test_draws where true;
 
@@ -296,6 +304,76 @@ begin
   return json_build_object('success',true,'draw_count',14,'unique_gifts',14,'invalid_self_or_partner',v_bad,'results',v_results);
 end $$;
 
+
+-- One-phone test registration. The phone claims only the reserved gift slot 14.
+drop function if exists public.test_mobile_register(uuid,text,text);
+create function public.test_mobile_register(p_client_id uuid,p_name text,p_gift text)
+returns json
+language plpgsql
+security definer
+set search_path=public
+as $
+declare v_row public.draw_test_people;
+begin
+  if p_client_id is null then raise exception '手機識別碼無效'; end if;
+  if length(trim(coalesce(p_name,'')))=0 or length(trim(coalesce(p_gift,'')))=0 then
+    raise exception '姓名與禮物名稱不可空白';
+  end if;
+  perform pg_advisory_xact_lock(817270);
+  select * into v_row from public.draw_test_people where client_id=p_client_id;
+  if found then
+    return json_build_object('success',true,'display_name',v_row.display_name,'submitted_gift',v_row.submitted_gift);
+  end if;
+  update public.draw_test_people
+  set client_id=p_client_id,display_name=trim(p_name),submitted_gift=trim(p_gift)
+  where gift_number=14 and client_id is null;
+  if not found then raise exception '手機測試名額已被使用，請由管理員重置測試模式'; end if;
+  return json_build_object('success',true,'display_name',trim(p_name),'submitted_gift',trim(p_gift));
+end $;
+
+drop function if exists public.test_mobile_click(uuid);
+create function public.test_mobile_click(p_client_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path=public
+as $
+declare v_count integer;
+begin
+  if not exists(select 1 from public.draw_test_state where singleton=true and started and game_started) then
+    raise exception '手機測試小遊戲尚未開始或已結束';
+  end if;
+  update public.draw_test_people
+  set click_count=click_count+1
+  where client_id=p_client_id and gift_number=14
+  returning click_count into v_count;
+  if not found then raise exception '找不到此手機的測試登記'; end if;
+  return v_count;
+end $;
+
+drop function if exists public.test_mobile_status(uuid);
+create function public.test_mobile_status(p_client_id uuid)
+returns json
+language plpgsql
+security definer
+set search_path=public
+as $
+begin
+  return json_build_object(
+    'registered',exists(select 1 from public.draw_test_people where client_id=p_client_id and gift_number=14),
+    'participant',(select json_build_object(
+      'display_name',p.display_name,
+      'submitted_gift',p.submitted_gift,
+      'click_count',p.click_count,
+      'ranking',p.ranking,
+      'drawn_gift_number',(select d.gift_number from public.draw_test_draws d where d.participant_id=p.id)
+    ) from public.draw_test_people p where p.client_id=p_client_id and p.gift_number=14),
+    'game_started',(select game_started from public.draw_test_state where singleton=true),
+    'started',(select started from public.draw_test_state where singleton=true),
+    'completed',(select completed from public.draw_test_state where singleton=true)
+  );
+end $;
+
 -- Enforce row-level security; browser roles have no direct table policies.
 alter table public.draw_test_people enable row level security;
 alter table public.draw_test_pairs enable row level security;
@@ -304,6 +382,7 @@ alter table public.draw_test_state enable row level security;
 
 revoke all on public.draw_test_people,public.draw_test_pairs,public.draw_test_draws,public.draw_test_state from anon,authenticated;
 revoke all on function public.draw_test_can_complete(uuid[],integer[]) from public,anon,authenticated;
+revoke all on function public.test_mobile_register(uuid,text,text),public.test_mobile_click(uuid),public.test_mobile_status(uuid) from public;
 revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text),public.admin_test_begin_game(text),public.admin_test_close_game(text) from public;
 grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text),public.admin_test_begin_game(text),public.admin_test_close_game(text) to anon,authenticated;
 
