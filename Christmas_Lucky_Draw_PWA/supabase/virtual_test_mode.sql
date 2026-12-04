@@ -92,6 +92,65 @@ begin
   return true;
 end $$;
 
+
+-- Separate virtual-couple management; never touches production draw_couples.
+drop function if exists public.admin_test_set_couples(text,jsonb);
+create function public.admin_test_set_couples(p_password text,p_pairs jsonb)
+returns boolean language plpgsql security definer set search_path=public,extensions as $
+declare
+  v_pair jsonb;
+  v_a uuid;
+  v_b uuid;
+  v_used uuid[] := array[]::uuid[];
+  v_count integer := 0;
+begin
+  if not coalesce(public.admin_check(p_password),false) then
+    raise exception '管理員密碼錯誤';
+  end if;
+  if (select started from public.draw_test_state where singleton=true) then
+    raise exception '虛擬測試已開始，請先 Reset 後再修改配對';
+  end if;
+  if jsonb_typeof(coalesce(p_pairs,'[]'::jsonb)) <> 'array' then
+    raise exception '配對資料格式錯誤';
+  end if;
+  if jsonb_array_length(coalesce(p_pairs,'[]'::jsonb)) > 7 then
+    raise exception '最多只能設定 7 對';
+  end if;
+
+  delete from public.draw_test_pairs where participant_a is not null;
+  for v_pair in select value from jsonb_array_elements(coalesce(p_pairs,'[]'::jsonb))
+  loop
+    v_a := (v_pair->>'participant_a')::uuid;
+    v_b := (v_pair->>'participant_b')::uuid;
+    if v_a = v_b then raise exception '不可配對同一位虛擬參加者'; end if;
+    if not exists(select 1 from public.draw_test_people where id=v_a)
+       or not exists(select 1 from public.draw_test_people where id=v_b) then
+      raise exception '配對名單包含不存在的虛擬參加者';
+    end if;
+    if v_a = any(v_used) or v_b = any(v_used) then
+      raise exception '同一位虛擬參加者不可重複配對';
+    end if;
+    v_used := array_append(v_used,v_a);
+    v_used := array_append(v_used,v_b);
+    insert into public.draw_test_pairs(participant_a,participant_b) values(v_a,v_b);
+    v_count := v_count + 1;
+  end loop;
+  return true;
+end $;
+
+drop function if exists public.admin_test_list_couples(text);
+create function public.admin_test_list_couples(p_password text)
+returns json language plpgsql security definer set search_path=public,extensions as $
+begin
+  if not coalesce(public.admin_check(p_password),false) then
+    raise exception '管理員密碼錯誤';
+  end if;
+  return coalesce((select json_agg(json_build_object(
+    'participant_a',c.participant_a,
+    'participant_b',c.participant_b
+  )) from public.draw_test_pairs c),'[]'::json);
+end $;
+
 drop function if exists public.admin_test_snapshot(text);
 create function public.admin_test_snapshot(p_password text)
 returns json language plpgsql security definer set search_path=public,extensions as $$
@@ -215,7 +274,7 @@ alter table public.draw_test_state enable row level security;
 
 revoke all on public.draw_test_people,public.draw_test_pairs,public.draw_test_draws,public.draw_test_state from anon,authenticated;
 revoke all on function public.draw_test_can_complete(uuid[],integer[]) from public,anon,authenticated;
-revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text) from public;
-grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text) to anon,authenticated;
+revoke all on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text) from public;
+grant execute on function public.admin_test_start(text),public.admin_test_snapshot(text),public.admin_test_set_clicks(text,uuid,integer),public.admin_reset_test_mode(text),public.admin_test_run_draw(text),public.admin_test_set_couples(text,jsonb),public.admin_test_list_couples(text) to anon,authenticated;
 
 commit;
